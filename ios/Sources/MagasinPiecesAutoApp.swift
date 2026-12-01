@@ -90,6 +90,10 @@ final class AppStore: ObservableObject {
         try reloadVehicles()
     }
 
+    func databaseOperations(wreckID: Int) throws -> [DismantlingOperationRecord] {
+        try database.fetchDismantlingOperations(wreckID: wreckID)
+    }
+
     func addProduct(name: String, category: String, brand: String,
                     reference: String, description: String) throws {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
