@@ -324,30 +324,34 @@ struct InventoryView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.stockUnits) { unit in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(unit.productName).font(.headline)
-                                Spacer()
-                                Text(unit.status.replacingOccurrences(of: "_", with: " "))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(unit.status == "disponible" ? .green : .secondary)
+                        NavigationLink {
+                            StockUnitDetailView(unit: unit)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(unit.productName).font(.headline)
+                                    Spacer()
+                                    Text(unit.status.replacingOccurrences(of: "_", with: " "))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(unit.status == "disponible" ? .green : .secondary)
+                                }
+                                HStack {
+                                    Text(unit.condition.isEmpty ? "État non renseigné" : unit.condition)
+                                    Spacer()
+                                    Text(VehiclePurchasesView.euros(unit.salePriceCents))
+                                        .fontWeight(.semibold)
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                if !unit.sourceVehicleLabel.isEmpty {
+                                    Label("Provenance : \(unit.sourceVehicleLabel)", systemImage: "car")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Label(unit.locationLabel, systemImage: "mappin.and.ellipse")
+                                    .font(.caption2).foregroundStyle(.tertiary)
                             }
-                            HStack {
-                                Text(unit.condition.isEmpty ? "État non renseigné" : unit.condition)
-                                Spacer()
-                                Text(VehiclePurchasesView.euros(unit.salePriceCents))
-                                    .fontWeight(.semibold)
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            if !unit.sourceVehicleLabel.isEmpty {
-                                Label("Provenance : \(unit.sourceVehicleLabel)", systemImage: "car")
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                            Label(unit.locationLabel, systemImage: "mappin.and.ellipse")
-                                .font(.caption2).foregroundStyle(.tertiary)
+                            .padding(.vertical, 4)
                         }
-                        .padding(.vertical, 4)
                     }
                 }
             }
@@ -1444,5 +1448,35 @@ struct MediaAttachmentsView: View {
             }
             reload()
         } catch { error = error.localizedDescription }
+    }
+}
+
+
+private struct StockUnitDetailView: View {
+    let unit: StockUnitRecord
+
+    var body: some View {
+        List {
+            Section("Exemplaire physique") {
+                LabeledContent("Référence", value: unit.productName)
+                LabeledContent("Statut", value: unit.status.replacingOccurrences(of: "_", with: " "))
+                LabeledContent("État", value: unit.condition.isEmpty ? "Non renseigné" : unit.condition)
+                LabeledContent("Prix de vente", value: VehiclePurchasesView.euros(unit.salePriceCents))
+                LabeledContent("Emplacement", value: unit.locationLabel)
+                if !unit.sourceVehicleLabel.isEmpty {
+                    LabeledContent("Véhicule source", value: unit.sourceVehicleLabel)
+                }
+                LabeledContent("Identifiant", value: unit.publicID)
+            }
+            Section("Photos et documents") {
+                NavigationLink {
+                    MediaAttachmentsView(entityType: "part_unit", entityID: unit.id)
+                } label: {
+                    Label("Gérer les pièces jointes", systemImage: "photo.on.rectangle.angled")
+                }
+            }
+        }
+        .navigationTitle(unit.productName)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
