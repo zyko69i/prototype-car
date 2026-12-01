@@ -15,6 +15,9 @@ struct MagasinPiecesAutoApp: App {
 @MainActor
 final class AppStore: ObservableObject {
     @Published private(set) var vehicles: [Vehicle] = []
+    @Published private(set) var suppliers: [SupplierRecord] = []
+    @Published private(set) var customers: [CustomerRecord] = []
+    @Published private(set) var purchases: [VehiclePurchaseRecord] = []
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -25,6 +28,9 @@ final class AppStore: ObservableObject {
             database = openedDatabase
             do {
                 vehicles = try openedDatabase.fetchVehicles()
+                suppliers = try openedDatabase.fetchSuppliers()
+                customers = try openedDatabase.fetchCustomers()
+                purchases = try openedDatabase.fetchVehiclePurchases()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -38,6 +44,40 @@ final class AppStore: ObservableObject {
 
     func reloadVehicles() throws {
         vehicles = try database.fetchVehicles()
+    }
+
+    func reloadBusinessRecords() throws {
+        suppliers = try database.fetchSuppliers()
+        customers = try database.fetchCustomers()
+        purchases = try database.fetchVehiclePurchases()
+    }
+
+    func addSupplier(name: String, contactName: String, email: String, phone: String,
+                     address: String, notes: String) throws {
+        let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedName.isEmpty else { throw StoreError.execute("Le nom du fournisseur est obligatoire.") }
+        try database.insertSupplier(name: cleanedName, contactName: contactName, email: email,
+                                     phone: phone, address: address, notes: notes)
+        try reloadBusinessRecords()
+    }
+
+    func addCustomer(name: String, email: String, phone: String,
+                     billingAddress: String, notes: String) throws {
+        let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedName.isEmpty else { throw StoreError.execute("Le nom du client est obligatoire.") }
+        try database.insertCustomer(name: cleanedName, email: email, phone: phone,
+                                    billingAddress: billingAddress, notes: notes)
+        try reloadBusinessRecords()
+    }
+
+    func addVehiclePurchase(vehicleID: Int, sellerName: String, purchaseDate: String,
+                            purchasePriceCents: Int, transportCostCents: Int,
+                            otherCostsCents: Int, notes: String) throws {
+        try database.insertVehiclePurchase(vehicleID: vehicleID, sellerName: sellerName,
+                                           purchaseDate: purchaseDate, purchasePriceCents: purchasePriceCents,
+                                           transportCostCents: transportCostCents, otherCostsCents: otherCostsCents,
+                                           notes: notes)
+        try reloadBusinessRecords()
     }
 
     func addVehicle(make: String, model: String, year: Int?, registration: String,
@@ -170,6 +210,10 @@ struct ModuleView: View {
         NavigationStack {
             if module.id == "vehicles" {
                 VehiclesView()
+            } else if module.id == "suppliers" {
+                SuppliersView()
+            } else if module.id == "sales" {
+                CustomersView()
             } else {
                 List {
                     ForEach(module.items, id: \.self) { item in
