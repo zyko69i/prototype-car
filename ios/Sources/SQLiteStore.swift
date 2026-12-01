@@ -106,6 +106,19 @@ struct PaymentRecord: Identifiable {
     let reference: String
 }
 
+struct SupplierOrderRecord: Identifiable {
+    let id: Int
+    let orderNumber: String
+    let supplierName: String
+    let productName: String
+    let itemID: Int
+    let quantityOrdered: Int
+    let quantityReceived: Int
+    let unitCostCents: Int
+    let status: String
+    let orderedAt: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -595,6 +608,122 @@ final class SQLiteStore {
         }
     }
 
+
+
+    func fetchSupplierOrders() throws -> [SupplierOrderRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT o.id,o.order_number,s.name,p.name,i.id,i.quantity_ordered,i.quantity_received,
+               i.unit_cost_cents,o.status,COALESCE(o.ordered_at,'')
+        FROM supplier_orders o
+        JOIN suppliers s ON s.id=o.supplier_id
+        JOIN supplier_order_items i ON i.supplier_order_id=o.id
+        JOIN part_products p ON p.id=i.product_id
+        ORDER BY o.ordered_at DESC,o.id DESC,i.id;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [SupplierOrderRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(SupplierOrderRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                            orderNumber: columnText(statement, 1),
+                                            supplierName: columnText(statement, 2),
+                                            productName: columnText(statement, 3),
+                                            itemID: Int(sqlite3_column_int(statement, 4)),
+                                            quantityOrdered: Int(sqlite3_column_int(statement, 5)),
+                                            quantityReceived: Int(sqlite3_column_int(statement, 6)),
+                                            unitCostCents: Int(sqlite3_column_int64(statement, 7)),
+                                            status: columnText(statement, 8),
+                                            orderedAt: columnText(statement, 9)))
+        }
+        return rows
+    }
+
+    func insertSupplierOrder(supplierID: Int, productID: Int, quantity: Int,
+                             unitCostCents: Int) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        guard quantity > 0, unitCostCents >= 0 else {
+            throw StoreError.execute("La quantité doit être positive et le coût ne peut pas être négatif.")
+        }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let orderNumber = "ACH-" + String(UUID().uuidString.prefix(8)).uppercased()
+            try run("""
+                INSERT INTO supplier_orders(supplier_id,order_number,status,ordered_at)
+                VALUES (?,?,'commande',datetime('now'));
+                """, values: [.integer(supplierID), .text(orderNumber)])
+            let orderID = Int(sqlite3_last_insert_rowid(db))
+            try run("""
+                INSERT INTO supplier_order_items(supplier_order_id,product_id,quantity_ordered,
+                                                  quantity_received,unit_cost_cents)
+                VALUES (?,?,?,0,?);
+                """, values: [.integer(orderID), .integer(productID), .integer(quantity), .integer(unitCostCents)])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','supplier_order',?,?);
+                """, values: [.text(String(orderID)),
+                               .text(auditJSON(["order_number": orderNumber, "quantity": quantity,
+                                                "unit_cost_cents": unitCostCents]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    func receiveSupplierOrderItem(itemID: Int, quantity: Int, salePriceCents: Int,
+                                  locationID: Int?) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        guard quantity > 0, salePriceCents >= 0 else {
+            throw StoreError.execute("La quantité reçue doit être positive et le prix ne peut pas être négatif.")
+        }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let orderID = try scalarID("SELECT supplier_order_id FROM supplier_order_items WHERE id=?;", values: [.integer(itemID)])
+            let productID = try scalarID("SELECT product_id FROM supplier_order_items WHERE id=?;", values: [.integer(itemID)])
+            let ordered = try scalarID("SELECT quantity_ordered FROM supplier_order_items WHERE id=?;", values: [.integer(itemID)])
+            let received = try scalarID("SELECT quantity_received FROM supplier_order_items WHERE id=?;", values: [.integer(itemID)])
+            guard quantity <= ordered - received else {
+                throw StoreError.execute("La quantité saisie dépasse le reste à recevoir.")
+            }
+            try run("UPDATE supplier_order_items SET quantity_received=quantity_received+? WHERE id=?;",
+                    values: [.integer(quantity), .integer(itemID)])
+            let newReceived = received + quantity
+            let newStatus = newReceived == ordered ? "recu" : "partiellement_recu"
+            try run("""
+                UPDATE supplier_orders SET status=?,
+                    received_at=CASE WHEN ?='recu' THEN datetime('now') ELSE received_at END
+                WHERE id=?;
+                """, values: [.text(newStatus), .text(newStatus), .integer(orderID)])
+
+            for _ in 0..<quantity {
+                try run("""
+                    INSERT INTO part_units(public_id,product_id,source_supplier_order_item_id,
+                                            condition,sale_price_cents,status,location_id)
+                    VALUES (?,?,?,'Neuf',?,'disponible',?);
+                    """, values: [.text(UUID().uuidString), .integer(productID), .integer(itemID),
+                                   .integer(salePriceCents), locationID.map(SQLValue.integer) ?? .null])
+                let unitID = Int(sqlite3_last_insert_rowid(db))
+                try run("""
+                    INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
+                    VALUES (NULL,?,'entree','Réception fournisseur');
+                    """, values: [.integer(unitID), .integer(locationID ?? 0)])
+            }
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('receive','supplier_order_item',?,?);
+                """, values: [.text(String(itemID)),
+                               .text(auditJSON(["quantity_received": quantity, "order_id": orderID,
+                                                "sale_price_cents": salePriceCents]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
 
     func fetchPayments(orderID: Int) throws -> [PaymentRecord] {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
