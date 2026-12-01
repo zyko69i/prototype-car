@@ -28,6 +28,11 @@ struct SuppliersView: View {
         }
         .navigationTitle("Fournisseurs")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink { SupplierOrdersView() } label: {
+                    Label("Commandes", systemImage: "doc.text")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingForm = true } label: { Label("Ajouter", systemImage: "plus") }
             }
@@ -996,6 +1001,238 @@ private struct PaymentFormView: View {
         let cents = NSDecimalNumber(decimal: decimal * 100).intValue
         do {
             try store.addPayment(orderID: order.id, amountCents: cents, method: method, reference: reference)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+
+struct SupplierOrdersView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showingForm = false
+    @State private var loadError: String?
+
+    var body: some View {
+        Group {
+            if store.supplierOrders.isEmpty {
+                ContentUnavailableView("Aucune commande fournisseur", systemImage: "shippingbox",
+                                       description: Text("Créez une commande fournisseur pour enregistrer les réceptions en stock."))
+            } else {
+                List(store.supplierOrders) { order in
+                    NavigationLink {
+                        SupplierOrderDetailView(order: order)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(order.orderNumber).font(.headline)
+                                Spacer()
+                                Text(order.status.replacingOccurrences(of: "_", with: " "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Text("\(order.supplierName) · \(order.productName)").font(.subheadline)
+                            Text("Reçu : \(order.quantityReceived) / \(order.quantityOrdered)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .listStyle(.insetGrouped)
+            }
+        }
+        .navigationTitle("Commandes fournisseurs")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingForm = true } label: { Label("Nouvelle commande", systemImage: "plus") }
+                    .disabled(store.suppliers.isEmpty || store.products.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showingForm) {
+            NavigationStack { SupplierOrderFormView() }
+        }
+        .onAppear {
+            do {
+                try store.reloadSupplierOrders()
+                try store.reloadInventory()
+            } catch { loadError = error.localizedDescription }
+        }
+        .alert("Impossible de charger les commandes", isPresented: Binding(
+            get: { loadError != nil }, set: { if !$0 { loadError = nil } }
+        )) {
+            Button("OK", role: .cancel) { loadError = nil }
+        } message: { Text(loadError ?? "") }
+    }
+}
+
+private struct SupplierOrderFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var supplierID = 0
+    @State private var productID = 0
+    @State private var quantity = "1"
+    @State private var unitCost = "0,00"
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Fournisseur et référence") {
+                Picker("Fournisseur", selection: $supplierID) {
+                    ForEach(store.suppliers) { supplier in Text(supplier.name).tag(supplier.id) }
+                }
+                Picker("Produit catalogue", selection: $productID) {
+                    ForEach(store.products) { product in Text(product.name).tag(product.id) }
+                }
+            }
+            Section("Ligne commandée") {
+                TextField("Quantité commandée", text: $quantity).keyboardType(.numberPad)
+                TextField("Coût unitaire d'achat (€)", text: $unitCost).keyboardType(.decimalPad)
+            }
+            Section {
+                Text("La réception créera une unité de stock distincte pour chaque exemplaire reçu, avec le lien vers cette ligne fournisseur.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouvelle commande")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Créer") { save() }.disabled(store.suppliers.isEmpty || store.products.isEmpty)
+            }
+        }
+        .onAppear {
+            if supplierID == 0 { supplierID = store.suppliers.first?.id ?? 0 }
+            if productID == 0 { productID = store.products.first?.id ?? 0 }
+        }
+        .alert("Création impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        guard let quantityValue = Int(quantity), quantityValue > 0 else {
+            error = "La quantité doit être un entier supérieur à zéro."
+            return
+        }
+        let raw = unitCost.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let decimal = Decimal(string: raw), decimal >= 0 else {
+            error = "Saisissez un coût unitaire valide."
+            return
+        }
+        let cents = NSDecimalNumber(decimal: decimal * 100).intValue
+        do {
+            try store.addSupplierOrder(supplierID: supplierID, productID: productID,
+                                       quantity: quantityValue, unitCostCents: cents)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+private struct SupplierOrderDetailView: View {
+    @EnvironmentObject private var store: AppStore
+    let order: SupplierOrderRecord
+    @State private var showingReceipt = false
+    @State private var error: String?
+
+    private var currentOrder: SupplierOrderRecord {
+        store.supplierOrders.first(where: { $0.id == order.id }) ?? order
+    }
+
+    private var remaining: Int {
+        max(0, currentOrder.quantityOrdered - currentOrder.quantityReceived)
+    }
+
+    var body: some View {
+        List {
+            Section("Commande") {
+                LabeledContent("Numéro", value: currentOrder.orderNumber)
+                LabeledContent("Fournisseur", value: currentOrder.supplierName)
+                LabeledContent("Produit", value: currentOrder.productName)
+                LabeledContent("Statut", value: currentOrder.status.replacingOccurrences(of: "_", with: " "))
+                LabeledContent("Quantité commandée", value: String(currentOrder.quantityOrdered))
+                LabeledContent("Quantité reçue", value: String(currentOrder.quantityReceived))
+                LabeledContent("Coût unitaire", value: VehiclePurchasesView.euros(currentOrder.unitCostCents))
+            }
+            if remaining > 0 {
+                Section {
+                    Button { showingReceipt = true } label: {
+                        Label("Enregistrer une réception", systemImage: "shippingbox")
+                    }
+                    Text("Reste à recevoir : \(remaining)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle(currentOrder.orderNumber)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingReceipt, onDismiss: {
+            do { try store.reloadSupplierOrders() }
+            catch { error = error.localizedDescription }
+        }) {
+            NavigationStack { SupplierReceiptFormView(order: currentOrder, remaining: remaining) }
+        }
+        .alert("Erreur", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+}
+
+private struct SupplierReceiptFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let order: SupplierOrderRecord
+    let remaining: Int
+    @State private var quantity = "1"
+    @State private var salePrice = ""
+    @State private var locationID = 0
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Quantité reçue") {
+                TextField("Exemplaires reçus (max. \(remaining))", text: $quantity).keyboardType(.numberPad)
+                TextField("Prix de vente par exemplaire (€)", text: $salePrice).keyboardType(.decimalPad)
+                Picker("Emplacement", selection: $locationID) {
+                    Text("Non rangé").tag(0)
+                    ForEach(store.stockLocations) { location in
+                        Text("\(location.code) · \(location.name)").tag(location.id)
+                    }
+                }
+            }
+            Section {
+                Text("Chaque exemplaire reçu sera créé séparément dans le stock, avec sa provenance fournisseur et son mouvement d'entrée.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Réception fournisseur")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Réceptionner") { save() } }
+        }
+        .onAppear {
+            quantity = String(remaining)
+            if salePrice.isEmpty { salePrice = String(Decimal(order.unitCostCents) / 100) }
+            locationID = store.stockLocations.first?.id ?? 0
+        }
+        .alert("Réception impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        guard let quantityValue = Int(quantity), quantityValue > 0, quantityValue <= remaining else {
+            error = "La quantité reçue doit être comprise entre 1 et \(remaining)."
+            return
+        }
+        let raw = salePrice.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let decimal = Decimal(string: raw), decimal >= 0 else {
+            error = "Saisissez un prix de vente valide."
+            return
+        }
+        let cents = NSDecimalNumber(decimal: decimal * 100).intValue
+        do {
+            try store.receiveSupplierOrderItem(itemID: order.itemID, quantity: quantityValue,
+                                               salePriceCents: cents, locationID: locationID == 0 ? nil : locationID)
             dismiss()
         } catch { error = error.localizedDescription }
     }
