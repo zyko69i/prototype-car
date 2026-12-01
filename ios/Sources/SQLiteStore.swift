@@ -662,9 +662,12 @@ final class SQLiteStore {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
         let pattern = "%\(cleaned)%"
         let sql = """
-        SELECT 'vehicle',id,TRIM(COALESCE(make,'') || ' ' || COALESCE(model,'')),
-               COALESCE(registration, '') || CASE WHEN COALESCE(vin,'')='' THEN '' ELSE ' · VIN ' || vin END
-        FROM vehicles WHERE make LIKE ? OR model LIKE ? OR registration LIKE ? OR vin LIKE ?
+        SELECT 'vehicle',v.id,TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
+               COALESCE(v.registration, '') || CASE WHEN COALESCE(v.vin,'')='' THEN '' ELSE ' · VIN ' || v.vin END
+        FROM vehicles v
+        LEFT JOIN vehicle_makes mk ON mk.id=v.make_id
+        LEFT JOIN vehicle_models md ON md.id=v.model_id
+        WHERE mk.name LIKE ? OR md.name LIKE ? OR v.registration LIKE ? OR v.vin LIKE ?
         UNION ALL
         SELECT 'product',id,name,COALESCE(reference,'') || CASE WHEN COALESCE(brand,'')='' THEN '' ELSE ' · ' || brand END
         FROM part_products WHERE name LIKE ? OR reference LIKE ? OR brand LIKE ?
@@ -689,7 +692,7 @@ final class SQLiteStore {
             throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
         }
         defer { sqlite3_finalize(statement) }
-        bind(Array(repeating: SQLValue.text(pattern), count: 18), to: statement)
+        bind(Array(repeating: SQLValue.text(pattern), count: 17), to: statement)
         var rows: [SearchResultRecord] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             rows.append(SearchResultRecord(entityType: columnText(statement, 0),
