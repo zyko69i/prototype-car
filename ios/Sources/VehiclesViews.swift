@@ -45,6 +45,13 @@ struct VehiclesView: View {
         .navigationTitle("Véhicules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    VehiclePurchasesView()
+                } label: {
+                    Label("Achats", systemImage: "eurosign.circle")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingForm = true
