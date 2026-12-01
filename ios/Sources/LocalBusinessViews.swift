@@ -1507,3 +1507,97 @@ private enum StockUnitQRCode {
         return UIImage(ciImage: output)
     }
 }
+
+
+struct SearchView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var query = ""
+    @State private var results: [SearchResultRecord] = []
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView("Recherche locale", systemImage: "magnifyingglass",
+                                       description: Text("Recherchez un véhicule, une pièce, un client, un fournisseur ou une commande."))
+            } else if results.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                ForEach(results) { result in
+                    NavigationLink {
+                        destination(for: result)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(result.title).font(.headline)
+                            Text(result.subtitle.isEmpty ? result.entityType : result.subtitle)
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(label(for: result.entityType))
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Recherche")
+        .searchable(text: $query, prompt: "Immatriculation, VIN, référence, nom…")
+        .onChange(of: query) { _, _ in search() }
+        .alert("Recherche impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func search() {
+        do { results = try store.searchRecords(query) }
+        catch { error = error.localizedDescription }
+    }
+
+    private func label(for type: String) -> String {
+        switch type {
+        case "vehicle": return "Véhicule"
+        case "product": return "Référence catalogue"
+        case "stock": return "Exemplaire en stock"
+        case "customer": return "Client"
+        case "supplier": return "Fournisseur"
+        case "order": return "Commande client"
+        case "supplier_order": return "Commande fournisseur"
+        default: return type
+        }
+    }
+
+    @ViewBuilder
+    private func destination(for result: SearchResultRecord) -> some View {
+        if result.entityType == "vehicle",
+           let vehicle = store.vehicles.first(where: { $0.id == result.entityID }) {
+            VehicleDetailView(vehicle: vehicle)
+        } else if result.entityType == "stock",
+                  let unit = store.stockUnits.first(where: { $0.id == result.entityID }) {
+            StockUnitDetailView(unit: unit)
+        } else if result.entityType == "order",
+                  let order = store.salesOrders.first(where: { $0.id == result.entityID }) {
+            SalesOrderDetailView(order: order)
+        } else if result.entityType == "supplier_order",
+                  let order = store.supplierOrders.first(where: { $0.id == result.entityID }) {
+            SupplierOrderDetailView(order: order)
+        } else {
+            SearchResultDetailView(result: result)
+        }
+    }
+}
+
+private struct SearchResultDetailView: View {
+    let result: SearchResultRecord
+
+    var body: some View {
+        List {
+            Section("Résultat") {
+                LabeledContent("Type", value: result.entityType)
+                LabeledContent("Identifiant", value: String(result.entityID))
+                LabeledContent("Désignation", value: result.title)
+                if !result.subtitle.isEmpty { LabeledContent("Détail", value: result.subtitle) }
+            }
+        }
+        .navigationTitle(result.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
