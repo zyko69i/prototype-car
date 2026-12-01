@@ -10,7 +10,7 @@ Le dépôt conserve le prototype web de navigation et ajoute le démarrage de l�
   - `ios/Sources/MagasinPiecesAutoApp.swift` : accueil et navigation des neuf rubriques.
   - `ios/Sources/VehiclesViews.swift` : liste et création des véhicules, accès aux achats liés.
   - `ios/Sources/LocalBusinessViews.swift` : fiches fournisseurs, commandes et réceptions, clients, ventes, achats de véhicules, catalogue, stock, dossiers de démontage et pièces jointes.
-  - `ios/Sources/SQLiteStore.swift` : persistance SQLite locale pour véhicules, achats, fournisseurs, clients, catalogue et stock.
+  - `ios/Sources/SQLiteStore.swift` : persistance SQLite locale pour véhicules, achats, fournisseurs, clients, catalogue, stock, démontage, commandes, paiements, livraisons, retours, médias et statistiques.
   - `ios/Resources/schema.sql` : schéma embarqué dans l’application.
   - `ios/project.yml` : configuration XcodeGen.
 
@@ -51,8 +51,9 @@ La première tranche native fournit :
 - l'enregistrement de paiements partiels ou complets, avec contrôle du solde restant et distinction entre commandé et encaissé ;
 - la remise au comptoir après encaissement complet, les retours, la décision de remise en stock ou rebut et les remboursements tracés ;
 - les commandes fournisseurs et réceptions partielles, chaque exemplaire reçu étant créé en stock avec sa provenance fournisseur et son mouvement d'entrée ;
-- l'import local de photos via la photothèque et de documents PDF/images, avec empreinte SHA-256 et liens SQLite vers les véhicules.
+- l'import local de photos via la photothèque et de documents PDF/images, avec empreinte SHA-256 et liens SQLite vers les véhicules ;
+- le tableau de bord et les premiers indicateurs financiers/activité calculés depuis SQLite, sans chiffres fictifs.
 
-Les remboursements complexes et échanges, les compatibilités détaillées, les QR codes, les statistiques, la protection biométrique et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
+Les remboursements complexes et échanges, les compatibilités détaillées, les QR codes, les statistiques détaillées, la protection biométrique et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
 
 Le schéma SQL est une base de développement à faire évoluer avec des migrations et des tests d’intégrité avant tout usage réel.
