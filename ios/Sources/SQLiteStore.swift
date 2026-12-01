@@ -14,6 +14,36 @@ struct Vehicle: Identifiable {
     let status: String
 }
 
+struct SupplierRecord: Identifiable {
+    let id: Int
+    let name: String
+    let contactName: String
+    let email: String
+    let phone: String
+    let address: String
+    let notes: String
+}
+
+struct CustomerRecord: Identifiable {
+    let id: Int
+    let name: String
+    let email: String
+    let phone: String
+    let billingAddress: String
+    let notes: String
+}
+
+struct VehiclePurchaseRecord: Identifiable {
+    let id: Int
+    let vehicleLabel: String
+    let sellerName: String
+    let purchaseDate: String
+    let purchasePriceCents: Int
+    let transportCostCents: Int
+    let otherCostsCents: Int
+    let totalCostCents: Int
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -147,6 +177,133 @@ final class SQLiteStore {
             throw error
         }
         _ = db
+    }
+
+
+    func fetchSuppliers() throws -> [SupplierRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = "SELECT id,name,COALESCE(contact_name,''),COALESCE(email,''),COALESCE(phone,''),COALESCE(address,''),COALESCE(notes,'') FROM suppliers ORDER BY name COLLATE NOCASE;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [SupplierRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(SupplierRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                       name: columnText(statement, 1), contactName: columnText(statement, 2),
+                                       email: columnText(statement, 3), phone: columnText(statement, 4),
+                                       address: columnText(statement, 5), notes: columnText(statement, 6)))
+        }
+        return rows
+    }
+
+    func insertSupplier(name: String, contactName: String, email: String, phone: String,
+                        address: String, notes: String) throws {
+        try run("""
+            INSERT INTO suppliers(name,contact_name,email,phone,address,notes)
+            VALUES (?,?,?,?,?,?);
+            """, values: [.text(name), optional(contactName), optional(email), optional(phone),
+                           optional(address), optional(notes)])
+        try run("""
+            INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+            VALUES ('create','supplier',CAST(last_insert_rowid() AS TEXT),?);
+            """, values: [.text("{\"name\":\"\(name)\"}")])
+    }
+
+    func fetchCustomers() throws -> [CustomerRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = "SELECT id,name,COALESCE(email,''),COALESCE(phone,''),COALESCE(billing_address,''),COALESCE(notes,'') FROM customers ORDER BY name COLLATE NOCASE;"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [CustomerRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(CustomerRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                       name: columnText(statement, 1), email: columnText(statement, 2),
+                                       phone: columnText(statement, 3), billingAddress: columnText(statement, 4),
+                                       notes: columnText(statement, 5)))
+        }
+        return rows
+    }
+
+    func insertCustomer(name: String, email: String, phone: String,
+                        billingAddress: String, notes: String) throws {
+        try run("""
+            INSERT INTO customers(name,email,phone,billing_address,notes)
+            VALUES (?,?,?,?,?);
+            """, values: [.text(name), optional(email), optional(phone), optional(billingAddress), optional(notes)])
+        try run("""
+            INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+            VALUES ('create','customer',CAST(last_insert_rowid() AS TEXT),?);
+            """, values: [.text("{\"name\":\"\(name)\"}")])
+    }
+
+    func fetchVehiclePurchases() throws -> [VehiclePurchaseRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT p.id, TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
+               COALESCE(p.seller_name,''), COALESCE(p.purchase_date,''),
+               p.purchase_price_cents, p.transport_cost_cents, p.other_costs_cents
+        FROM vehicle_purchases p
+        JOIN vehicles v ON v.id = p.vehicle_id
+        LEFT JOIN vehicle_makes mk ON mk.id = v.make_id
+        LEFT JOIN vehicle_models md ON md.id = v.model_id
+        ORDER BY p.purchase_date DESC, p.id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [VehiclePurchaseRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let purchase = Int(sqlite3_column_int64(statement, 4))
+            let transport = Int(sqlite3_column_int64(statement, 5))
+            let other = Int(sqlite3_column_int64(statement, 6))
+            rows.append(VehiclePurchaseRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                              vehicleLabel: columnText(statement, 1),
+                                              sellerName: columnText(statement, 2),
+                                              purchaseDate: columnText(statement, 3),
+                                              purchasePriceCents: purchase,
+                                              transportCostCents: transport,
+                                              otherCostsCents: other,
+                                              totalCostCents: purchase + transport + other))
+        }
+        return rows
+    }
+
+    func insertVehiclePurchase(vehicleID: Int, sellerName: String, purchaseDate: String,
+                               purchasePriceCents: Int, transportCostCents: Int,
+                               otherCostsCents: Int, notes: String) throws {
+        guard purchasePriceCents >= 0, transportCostCents >= 0, otherCostsCents >= 0 else {
+            throw StoreError.execute("Les montants ne peuvent pas être négatifs.")
+        }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            try run("""
+                INSERT INTO vehicle_purchases(vehicle_id,seller_name,purchase_date,purchase_price_cents,
+                                              transport_cost_cents,other_costs_cents,notes)
+                VALUES (?,?,?,?,?,?,?);
+                """, values: [.integer(vehicleID), optional(sellerName), .text(purchaseDate),
+                               .integer(purchasePriceCents), .integer(transportCostCents),
+                               .integer(otherCostsCents), optional(notes)])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','vehicle_purchase',CAST(last_insert_rowid() AS TEXT),?);
+                """, values: [.text("{\"vehicle_id\":\(vehicleID),\"total_cost_cents\":\(purchasePriceCents + transportCostCents + otherCostsCents)}")])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    private func optional(_ value: String) -> SQLValue {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? .null : .text(trimmed)
     }
 
     private enum SQLValue {
