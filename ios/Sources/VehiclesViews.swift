@@ -101,7 +101,6 @@ struct VehicleFormView: View {
                     .textInputAutocapitalization(.characters)
                 TextField("Numéro VIN", text: $vin)
                     .textInputAutocapitalization(.characters)
-                    .textInputAutocapitalization(.never)
             }
             Section("Caractéristiques") {
                 TextField("Kilométrage", text: $mileage)
