@@ -70,6 +70,22 @@ struct StockUnitRecord: Identifiable {
     let locationLabel: String
 }
 
+struct WreckRecord: Identifiable {
+    let id: Int
+    let vehicleID: Int
+    let vehicleLabel: String
+    let status: String
+    let openedAt: String
+    let notes: String
+}
+
+struct DismantlingOperationRecord: Identifiable {
+    let id: Int
+    let operationType: String
+    let description: String
+    let performedAt: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -474,6 +490,137 @@ final class SQLiteStore {
         }
     }
 
+
+    func fetchWrecks() throws -> [WreckRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT w.id,w.vehicle_id,TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
+               w.status,w.opened_at,COALESCE(w.notes,'')
+        FROM wrecks w
+        JOIN vehicles v ON v.id=w.vehicle_id
+        LEFT JOIN vehicle_makes mk ON mk.id=v.make_id
+        LEFT JOIN vehicle_models md ON md.id=v.model_id
+        ORDER BY w.opened_at DESC,w.id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [WreckRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(WreckRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                    vehicleID: Int(sqlite3_column_int(statement, 1)),
+                                    vehicleLabel: columnText(statement, 2),
+                                    status: columnText(statement, 3),
+                                    openedAt: columnText(statement, 4),
+                                    notes: columnText(statement, 5)))
+        }
+        return rows
+    }
+
+    func insertWreck(vehicleID: Int, notes: String) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let previousStatus = try scalarText("SELECT status FROM vehicles WHERE id=?;", values: [.integer(vehicleID)])
+            try run("INSERT INTO wrecks(vehicle_id,status,notes) VALUES (?,'a_traiter',?);",
+                    values: [.integer(vehicleID), optional(notes)])
+            let wreckID = Int(sqlite3_last_insert_rowid(db))
+            try run("UPDATE vehicles SET status='a_demonter',updated_at=datetime('now') WHERE id=?;",
+                    values: [.integer(vehicleID)])
+            try run("""
+                INSERT INTO vehicle_status_history(vehicle_id,old_status,new_status,reason)
+                VALUES (?,?,?,'Ouverture du dossier d’épave');
+                """, values: [.integer(vehicleID), .text(previousStatus), .text("a_demonter")])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','wreck',?,?);
+                """, values: [.text(String(wreckID)), .text(auditJSON(["vehicle_id": vehicleID]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    func fetchDismantlingOperations(wreckID: Int) throws -> [DismantlingOperationRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT id,operation_type,COALESCE(description,''),COALESCE(performed_at,'')
+        FROM dismantling_operations WHERE wreck_id=? ORDER BY performed_at DESC,id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int(statement, 1, Int32(wreckID))
+        var rows: [DismantlingOperationRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(DismantlingOperationRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                                   operationType: columnText(statement, 1),
+                                                   description: columnText(statement, 2),
+                                                   performedAt: columnText(statement, 3)))
+        }
+        return rows
+    }
+
+    func insertDismantlingOperation(wreckID: Int, operationType: String,
+                                    description: String, performedAt: String) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let vehicleID = try scalarID("SELECT vehicle_id FROM wrecks WHERE id=?;", values: [.integer(wreckID)])
+            let previousStatus = try scalarText("SELECT status FROM vehicles WHERE id=?;", values: [.integer(vehicleID)])
+            try run("""
+                INSERT INTO dismantling_operations(wreck_id,operation_type,description,performed_at)
+                VALUES (?,?,?,?);
+                """, values: [.integer(wreckID), .text(operationType), optional(description), .text(performedAt)])
+            let operationID = Int(sqlite3_last_insert_rowid(db))
+            try run("UPDATE wrecks SET status='en_cours' WHERE id=?;", values: [.integer(wreckID)])
+            try run("UPDATE vehicles SET status='en_cours_demontage',updated_at=datetime('now') WHERE id=?;",
+                    values: [.integer(vehicleID)])
+            try run("""
+                INSERT INTO vehicle_status_history(vehicle_id,old_status,new_status,reason)
+                VALUES (?,?,?,'Opération de démontage enregistrée');
+                """, values: [.integer(vehicleID), .text(previousStatus), .text("en_cours_demontage")])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','dismantling_operation',?,?);
+                """, values: [.text(String(operationID)),
+                               .text(auditJSON(["wreck_id": wreckID, "type": operationType]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    func closeWreck(wreckID: Int) throws {
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let vehicleID = try scalarID("SELECT vehicle_id FROM wrecks WHERE id=?;", values: [.integer(wreckID)])
+            let previousStatus = try scalarText("SELECT status FROM vehicles WHERE id=?;", values: [.integer(vehicleID)])
+            try run("UPDATE wrecks SET status='termine',closed_at=datetime('now') WHERE id=?;",
+                    values: [.integer(wreckID)])
+            try run("UPDATE vehicles SET status='demonte',updated_at=datetime('now') WHERE id=?;",
+                    values: [.integer(vehicleID)])
+            try run("""
+                INSERT INTO vehicle_status_history(vehicle_id,old_status,new_status,reason)
+                VALUES (?,?,?,'Démontage terminé');
+                """, values: [.integer(vehicleID), .text(previousStatus), .text("demonte")])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id)
+                VALUES ('close','wreck',?);
+                """, values: [.text(String(wreckID))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
     private func auditJSON(_ object: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8) else { return "{}" }
@@ -518,6 +665,20 @@ final class SQLiteStore {
             throw StoreError.execute("Identifiant introuvable.")
         }
         return Int(sqlite3_column_int(statement, 0))
+    }
+
+    private func scalarText(_ sql: String, values: [SQLValue]) throws -> String {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        bind(values, to: statement)
+        guard sqlite3_step(statement) == SQLITE_ROW else {
+            throw StoreError.execute("Enregistrement introuvable.")
+        }
+        return columnText(statement, 0)
     }
 
     private func bind(_ values: [SQLValue], to statement: OpaquePointer?) {
