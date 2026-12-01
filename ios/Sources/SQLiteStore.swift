@@ -137,6 +137,15 @@ struct MediaAttachmentRecord: Identifiable {
     let purpose: String
 }
 
+struct SearchResultRecord: Identifiable {
+    let entityType: String
+    let entityID: Int
+    let title: String
+    let subtitle: String
+
+    var id: String { "\(entityType):\(entityID)" }
+}
+
 struct DashboardMetrics {
     let vehicleCount: Int
     let availableStockCount: Int
@@ -645,6 +654,51 @@ final class SQLiteStore {
 
 
 
+
+
+    func search(_ query: String) throws -> [SearchResultRecord] {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let pattern = "%\(cleaned)%"
+        let sql = """
+        SELECT 'vehicle',id,TRIM(COALESCE(make,'') || ' ' || COALESCE(model,'')),
+               COALESCE(registration, '') || CASE WHEN COALESCE(vin,'')='' THEN '' ELSE ' · VIN ' || vin END
+        FROM vehicles WHERE make LIKE ? OR model LIKE ? OR registration LIKE ? OR vin LIKE ?
+        UNION ALL
+        SELECT 'product',id,name,COALESCE(reference,'') || CASE WHEN COALESCE(brand,'')='' THEN '' ELSE ' · ' || brand END
+        FROM part_products WHERE name LIKE ? OR reference LIKE ? OR brand LIKE ?
+        UNION ALL
+        SELECT 'stock',u.id,p.name,u.public_id
+        FROM part_units u JOIN part_products p ON p.id=u.product_id
+        WHERE p.name LIKE ? OR u.public_id LIKE ?
+        UNION ALL
+        SELECT 'customer',id,name,COALESCE(phone,'') || CASE WHEN COALESCE(email,'')='' THEN '' ELSE ' · ' || email END
+        FROM customers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ?
+        UNION ALL
+        SELECT 'supplier',id,name,COALESCE(phone,'') || CASE WHEN COALESCE(email,'')='' THEN '' ELSE ' · ' || email END
+        FROM suppliers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ?
+        UNION ALL
+        SELECT 'order',id,order_number,status FROM orders WHERE order_number LIKE ?
+        UNION ALL
+        SELECT 'supplier_order',id,order_number,status FROM supplier_orders WHERE order_number LIKE ?
+        LIMIT 100;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        bind(Array(repeating: SQLValue.text(pattern), count: 18), to: statement)
+        var rows: [SearchResultRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(SearchResultRecord(entityType: columnText(statement, 0),
+                                           entityID: Int(sqlite3_column_int(statement, 1)),
+                                           title: columnText(statement, 2),
+                                           subtitle: columnText(statement, 3)))
+        }
+        return rows
+    }
 
     func fetchDashboardMetrics() throws -> DashboardMetrics {
         let vehicles = try scalarID("SELECT COUNT(*) FROM vehicles;", values: [])
