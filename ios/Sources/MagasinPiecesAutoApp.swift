@@ -455,7 +455,6 @@ struct AppLockView: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var error: String?
     @State private var backupDocument: BackupFileDocument?
     @State private var isExportingBackup = false
     @State private var isImportingBackup = false
@@ -471,7 +470,7 @@ struct SettingsView: View {
                     get: { store.isLockEnabled },
                     set: { enabled in
                         if enabled && !store.canUseBiometrics {
-                            error = "Aucune biométrie n'est configurée sur cet iPhone."
+                            showBackupAlert(title: "Sécurité indisponible", message: "Aucune biométrie n'est configurée sur cet iPhone.")
                         } else {
                             store.setLockEnabled(enabled)
                         }
@@ -538,9 +537,6 @@ struct SettingsView: View {
         )) {
             Button("OK", role: .cancel) { alertMessage = nil }
         } message: { Text(alertMessage ?? "") }
-        .alert("Sécurité indisponible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("OK", role: .cancel) { error = nil }
-        } message: { Text(error ?? "") }
     }
 
     private var backupFilename: String {
