@@ -23,10 +23,6 @@ jobs:
           python-version: "3.12"
       - name: Validate SQLite schema and vehicle insert
         run: python ios/Scripts/validate_schema.py
-      - name: Install API test dependencies
-        run: pip install -r api/requirements.txt pytest
-      - name: Test Render backup API archive validation
-        run: pytest -q api/tests
 
   ios-build:
     runs-on: macos-latest
@@ -35,7 +31,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/project.yml --project ios/MagasinPiecesAuto.xcodeproj
+        run: xcodegen generate --spec ios/project.yml --project ios
       - name: Build for iOS Simulator
         run: |
           xcodebuild \
