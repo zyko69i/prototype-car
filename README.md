@@ -48,13 +48,3 @@ La première tranche native fournit :
 Les commandes, les ventes et paiements, le démontage, le catalogue, les unités de stock, les médias, les QR codes, les statistiques, la protection biométrique et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
 
 Le schéma SQL est une base de développement à faire évoluer avec des migrations et des tests d’intégrité avant tout usage réel.
-
-
-## API de sauvegarde Render
-
-- `api/` : API Python/FastAPI pour recevoir, vérifier et conserver les sauvegardes ZIP complètes dans PostgreSQL.
-- `render.yaml` : Blueprint Render pour l'API et sa base, dans la région Frankfurt.
-- L'API est une copie distante de sauvegarde ; elle ne remplace pas SQLite local et ne rend pas les opérations métier dépendantes du réseau.
-- Le client iPhone doit encore être raccordé à l'API pour activer l'envoi/restauration cloud depuis l'app.
-- Le PostgreSQL Render gratuit expire au bout de 30 jours : le Blueprint prévoit le plus petit plan PostgreSQL payant (environ 6 USD/mois selon le tarif public actuel). L'API web reste sur le plan gratuit pour le prototype.
-- Ne pas utiliser cette infrastructure comme stockage de données réelles tant que le client iPhone, la restauration complète et les tests de bout en bout ne sont pas validés.
