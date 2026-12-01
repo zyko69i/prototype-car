@@ -21,13 +21,14 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Tableau de bord et statistiques de base calculés depuis SQLite : véhicules, stock disponible, commandes, épaves ouvertes, encaissements, soldes, valeur de vente du stock et coût d'acquisition des véhicules.
 - [x] Verrouillage facultatif de l'interface par Face ID/Touch ID avec verrouillage au retour d'arrière-plan ; le verrouillage ne chiffre pas la base SQLite.
 - [x] Recherche transversale SQLite sur véhicules, références, unités de stock, clients, fournisseurs et commandes.
+- [x] Compatibilités catalogue par marque, modèle, génération, plage d'années et variante moteur.
 - [x] Génération d'un QR code par exemplaire physique contenant seulement son identifiant opaque.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
 
 - [ ] Modification, archivage et historique détaillé des véhicules.
-- [ ] Compatibilités par génération et motorisation.
+- [ ] Import en masse et recherche inverse des compatibilités par véhicule.
 - [ ] Commandes fournisseurs multi-lignes, annulation et rapprochement des coûts de réception.
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
 - [ ] Expéditions avec suivi, échanges et garanties.
