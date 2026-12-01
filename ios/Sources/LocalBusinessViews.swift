@@ -1631,7 +1631,7 @@ private struct ProductDetailView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(compatibility.makeName) \(compatibility.modelName) · \(compatibility.generationName)")
                                 .font(.headline)
-                            let years = [compatibility.yearFrom.map(String.init), compatibility.yearTo.map(String.init)]
+                            let years = [compatibility.yearFrom.map { String($0) }, compatibility.yearTo.map { String($0) }]
                                 .compactMap { $0 }
                             if !years.isEmpty { Text("Années : \(years.joined(separator: "–"))").font(.caption) }
                             let engine = [compatibility.fuel, compatibility.engineCode, compatibility.displacement]
