@@ -51,11 +51,11 @@ La première tranche native fournit :
 - l'enregistrement de paiements partiels ou complets, avec contrôle du solde restant et distinction entre commandé et encaissé ;
 - la remise au comptoir après encaissement complet, les retours, la décision de remise en stock ou rebut et les remboursements tracés ;
 - les commandes fournisseurs et réceptions partielles, chaque exemplaire reçu étant créé en stock avec sa provenance fournisseur et son mouvement d'entrée ;
-- l'import local de photos via la photothèque et de documents PDF/images, avec empreinte SHA-256 et liens SQLite vers les véhicules ;
+- l'import local de photos via la photothèque et de documents PDF/images, avec empreinte SHA-256 et liens SQLite vers les véhicules et les exemplaires de stock ;
 - le verrouillage de l'interface par Face ID/Touch ID facultatif, sans prétendre chiffrer SQLite ;
 - la recherche locale multi-rubriques, les compatibilités par génération/motorisation et la génération de QR codes contenant uniquement l'identifiant opaque d'un exemplaire ;
 - le tableau de bord et les premiers indicateurs financiers/activité calculés depuis SQLite, sans chiffres fictifs.
 
-Les remboursements complexes et échanges, les compatibilités détaillées, la lecture des QR codes, les statistiques détaillées et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
+Les remboursements complexes et échanges, l'import en masse des compatibilités, la lecture des QR codes, les statistiques détaillées et le reset protégé restent à développer. La sauvegarde ZIP locale (base SQLite + médias) et la restauration contrôlée sont implémentées dans le code ; la compilation iOS et les essais sur iPhone restent à valider. Les anciennes statistiques du prototype web restent fictives.
 
 Le schéma SQL est une base de développement à faire évoluer avec des migrations et des tests d’intégrité avant tout usage réel.
