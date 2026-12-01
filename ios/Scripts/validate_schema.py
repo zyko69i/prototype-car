@@ -188,6 +188,36 @@ connection.execute(
 assert connection.execute(
     "SELECT COUNT(*) FROM media_links WHERE entity_type='vehicle' AND entity_id=?", (vehicle_id,)
 ).fetchone()[0] == 1
+
+connection.execute("INSERT OR IGNORE INTO vehicle_makes(name) VALUES (?)", ("TestMake",))
+make_id = connection.execute("SELECT id FROM vehicle_makes WHERE name=?", ("TestMake",)).fetchone()[0]
+connection.execute("INSERT OR IGNORE INTO vehicle_models(make_id,name) VALUES (?,?)", (make_id, "TestModel"))
+model_id = connection.execute("SELECT id FROM vehicle_models WHERE make_id=? AND name=?", (make_id, "TestModel")).fetchone()[0]
+connection.execute(
+    "INSERT INTO vehicle_generations(model_id,name,year_from,year_to) VALUES (?,?,?,?)",
+    (model_id, "Phase 1", 2010, 2015),
+)
+generation_id = connection.execute("SELECT id FROM vehicle_generations WHERE model_id=?", (model_id,)).fetchone()[0]
+connection.execute(
+    "INSERT INTO engine_variants(generation_id,fuel,engine_code,displacement) VALUES (?,?,?,?)",
+    (generation_id, "Diesel", "TEST-D", "1.6"),
+)
+engine_id = connection.execute("SELECT id FROM engine_variants WHERE generation_id=?", (generation_id,)).fetchone()[0]
+connection.execute(
+    "INSERT INTO part_compatibilities(product_id,vehicle_generation_id,engine_variant_id,notes) VALUES (?,?,?,?)",
+    (product_id, generation_id, engine_id, "Compatibilité de test"),
+)
+compatibility = connection.execute(
+    """SELECT mk.name,md.name,g.name,e.engine_code
+       FROM part_compatibilities pc
+       JOIN vehicle_generations g ON g.id=pc.vehicle_generation_id
+       JOIN vehicle_models md ON md.id=g.model_id
+       JOIN vehicle_makes mk ON mk.id=md.make_id
+       LEFT JOIN engine_variants e ON e.id=pc.engine_variant_id
+       WHERE pc.product_id=?""",
+    (product_id,),
+).fetchone()
+assert compatibility == ("TestMake", "TestModel", "Phase 1", "TEST-D")
 search_pattern = "%test%"
 search_rows = connection.execute(
     """SELECT 'vehicle',v.id,TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
@@ -217,4 +247,4 @@ search_rows = connection.execute(
 ).fetchall()
 assert search_rows, "Cross-module search should find test records"
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds, supplier provenance and media links; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds, supplier provenance media links and vehicle/engine compatibility; foreign keys OK.")
