@@ -68,6 +68,10 @@ final class AppStore: ObservableObject {
         metrics = try database.fetchDashboardMetrics()
     }
 
+    func searchRecords(_ query: String) throws -> [SearchResultRecord] {
+        try database.search(query)
+    }
+
     var canUseBiometrics: Bool {
         let context = LAContext()
         var error: NSError?
@@ -352,6 +356,11 @@ struct HomeView: View {
                     .navigationTitle("Accueil")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            NavigationLink { SearchView() } label: {
+                                Image(systemName: "magnifyingglass")
+                            }
+                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             NavigationLink { SettingsView() } label: {
                                 Image(systemName: "gearshape")
