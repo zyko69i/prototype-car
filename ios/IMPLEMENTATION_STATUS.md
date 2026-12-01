@@ -15,6 +15,8 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Commandes clients : création d'une commande avec description/prix figés et réservation transactionnelle d'un exemplaire physique ; la même unité ne peut pas être réservée deux fois.
 - [x] Paiements : encaissements partiels ou complets, contrôle du solde restant et calcul distinct du total commandé et encaissé.
 - [x] Fournisseurs : commande fournisseur avec ligne de produit, réceptions partielles, création d'une unité physique par exemplaire reçu et provenance conservée via la ligne fournisseur.
+- [x] Livraison au comptoir après encaissement complet, sortie du stock et historique de livraison.
+- [x] Retours : motif, état au retour, décision de remise en stock ou rebut et remboursement contrôlé par rapport aux encaissements.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
@@ -23,7 +25,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Compatibilités par génération et motorisation.
 - [ ] Commandes fournisseurs multi-lignes, annulation et rapprochement des coûts de réception.
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
-- [ ] Livraisons, retours, remboursements et garanties.
+- [ ] Expéditions avec suivi, échanges et garanties.
 - [ ] Photos et documents stockés localement, empreintes et liens métier.
 - [ ] Recherche transversale et QR codes à identifiant opaque.
 - [ ] Tableau de bord et statistiques calculés depuis les données réelles.
