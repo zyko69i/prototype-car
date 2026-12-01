@@ -252,7 +252,7 @@ final class SQLiteStore {
             throw StoreError.open("La base contenue dans la sauvegarde ne peut pas être ouverte.")
         }
         defer { sqlite3_close(source) }
-        try Self.validateDatabase(source)
+        try validateDatabase(source)
         let backup = sqlite3_backup_init(destination, "main", source, "main")
         guard let backup else {
             throw StoreError.execute("Initialisation de la restauration SQLite impossible.")
