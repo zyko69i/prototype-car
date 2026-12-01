@@ -746,27 +746,31 @@ struct SalesOrdersView: View {
                                        description: Text("Créez une vente pour réserver un exemplaire physique à un client."))
             } else {
                 List(store.salesOrders) { order in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(order.orderNumber).font(.headline)
-                            Spacer()
-                            Text(order.status.replacingOccurrences(of: "_", with: " "))
-                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    NavigationLink {
+                        SalesOrderDetailView(order: order)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(order.orderNumber).font(.headline)
+                                Spacer()
+                                Text(order.status.replacingOccurrences(of: "_", with: " "))
+                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            }
+                            Text(order.customerName).font(.subheadline)
+                            if !order.itemDescription.isEmpty {
+                                Text(order.itemDescription).font(.caption).foregroundStyle(.secondary)
+                            }
+                            HStack {
+                                Text("Solde : \(VehiclePurchasesView.euros(order.balanceCents))")
+                                Spacer()
+                                Text(VehiclePurchasesView.euros(order.totalAmountCents))
+                                    .fontWeight(.semibold)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
-                        Text(order.customerName).font(.subheadline)
-                        if !order.itemDescription.isEmpty {
-                            Text(order.itemDescription).font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack {
-                            Text("Solde : \(VehiclePurchasesView.euros(order.balanceCents))")
-                            Spacer()
-                            Text(VehiclePurchasesView.euros(order.totalAmountCents))
-                                .fontWeight(.semibold)
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
                 }
                 .listStyle(.insetGrouped)
             }
@@ -866,6 +870,132 @@ private struct SalesOrderFormView: View {
         do {
             try store.addSalesOrder(customerID: customerID, stockUnitID: stockUnitID,
                                     discountCents: discountCents, notes: notes)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+
+private struct SalesOrderDetailView: View {
+    @EnvironmentObject private var store: AppStore
+    let order: SalesOrderRecord
+    @State private var payments: [PaymentRecord] = []
+    @State private var showingPaymentForm = false
+    @State private var error: String?
+
+    private var currentOrder: SalesOrderRecord {
+        store.salesOrders.first(where: { $0.id == order.id }) ?? order
+    }
+
+    var body: some View {
+        List {
+            Section("Commande") {
+                LabeledContent("Numéro", value: currentOrder.orderNumber)
+                LabeledContent("Client", value: currentOrder.customerName)
+                LabeledContent("Date", value: currentOrder.orderDate)
+                LabeledContent("Statut", value: currentOrder.status.replacingOccurrences(of: "_", with: " "))
+                LabeledContent("Total", value: VehiclePurchasesView.euros(currentOrder.totalAmountCents))
+                LabeledContent("Déjà encaissé", value: VehiclePurchasesView.euros(currentOrder.paidAmountCents))
+                LabeledContent("Reste à payer", value: VehiclePurchasesView.euros(currentOrder.balanceCents))
+                if !currentOrder.itemDescription.isEmpty { Text(currentOrder.itemDescription) }
+            }
+            Section("Paiements") {
+                if payments.isEmpty {
+                    Text("Aucun paiement enregistré.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(payments) { payment in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(payment.method).font(.headline)
+                                Spacer()
+                                Text(VehiclePurchasesView.euros(payment.amountCents)).fontWeight(.semibold)
+                            }
+                            Text(payment.paidAt).font(.caption).foregroundStyle(.secondary)
+                            if !payment.reference.isEmpty {
+                                Text("Référence : \(payment.reference)").font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+                if currentOrder.balanceCents > 0 {
+                    Button { showingPaymentForm = true } label: {
+                        Label("Enregistrer un paiement", systemImage: "plus")
+                    }
+                }
+            }
+        }
+        .navigationTitle(currentOrder.orderNumber)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingPaymentForm, onDismiss: { reload() }) {
+            NavigationStack { PaymentFormView(order: currentOrder) }
+        }
+        .onAppear { reload() }
+        .onChange(of: currentOrder.paidAmountCents) { _, _ in reload() }
+        .alert("Impossible de charger les paiements", isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func reload() {
+        do {
+            try store.reloadSalesOrders()
+            payments = try store.paymentRecords(orderID: order.id)
+        } catch { error = error.localizedDescription }
+    }
+}
+
+private struct PaymentFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let order: SalesOrderRecord
+    @State private var amount = ""
+    @State private var method = "Carte bancaire"
+    @State private var reference = ""
+    @State private var error: String?
+
+    private let methods = ["Carte bancaire", "Espèces", "Virement", "Chèque", "Autre"]
+
+    var body: some View {
+        Form {
+            Section("Encaissement") {
+                TextField("Montant reçu (€)", text: $amount).keyboardType(.decimalPad)
+                Picker("Mode de paiement", selection: $method) {
+                    ForEach(methods, id: \.self) { Text($0) }
+                }
+                TextField("Référence (facultatif)", text: $reference)
+                LabeledContent("Solde actuel", value: VehiclePurchasesView.euros(order.balanceCents))
+            }
+            Section {
+                Text("Le montant encaissé est distinct du montant commandé. Les paiements partiels sont conservés séparément.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouveau paiement")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { save() } }
+        }
+        .onAppear {
+            if amount.isEmpty { amount = String(Decimal(order.balanceCents) / 100) }
+        }
+        .alert("Paiement impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let raw = amount.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let decimal = Decimal(string: raw), decimal > 0 else {
+            error = "Saisissez un montant supérieur à zéro."
+            return
+        }
+        let cents = NSDecimalNumber(decimal: decimal * 100).intValue
+        do {
+            try store.addPayment(orderID: order.id, amountCents: cents, method: method, reference: reference)
             dismiss()
         } catch { error = error.localizedDescription }
     }
