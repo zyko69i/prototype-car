@@ -40,6 +40,60 @@ enum LocalMediaStore {
         }
     }
 
+    static func allFiles() throws -> [(path: String, data: Data)] {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory,
+                                                  in: .userDomainMask,
+                                                  appropriateFor: nil,
+                                                  create: true)
+        let mediaDirectory = support.appendingPathComponent("Media", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: mediaDirectory.path) else { return [] }
+        let urls = try FileManager.default.contentsOfDirectory(at: mediaDirectory,
+                                                               includingPropertiesForKeys: [.isRegularFileKey],
+                                                               options: [.skipsHiddenFiles])
+        return try urls.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .map { url in
+                ("Media/\(url.lastPathComponent)", try Data(contentsOf: url))
+            }
+    }
+
+    static func restoreFiles(_ files: [(path: String, data: Data)]) throws {
+        let manager = FileManager.default
+        let support = try manager.url(for: .applicationSupportDirectory,
+                                      in: .userDomainMask,
+                                      appropriateFor: nil,
+                                      create: true)
+        let staging = support.appendingPathComponent("Media.restore-\(UUID().uuidString)", isDirectory: true)
+        let current = support.appendingPathComponent("Media", isDirectory: true)
+        let previous = support.appendingPathComponent("Media.previous-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            for file in files {
+                guard file.path.hasPrefix("Media/"), !file.path.contains(".."),
+                      !file.path.hasPrefix("/") else { throw LocalMediaStoreError.invalidPath }
+                let relative = String(file.path.dropFirst("Media/".count))
+                guard !relative.isEmpty else { throw LocalMediaStoreError.invalidPath }
+                let destination = staging.appendingPathComponent(relative)
+                try manager.createDirectory(at: destination.deletingLastPathComponent(),
+                                            withIntermediateDirectories: true)
+                try file.data.write(to: destination, options: .atomic)
+            }
+            let hadCurrent = manager.fileExists(atPath: current.path)
+            if hadCurrent { try manager.moveItem(at: current, to: previous) }
+            do {
+                try manager.moveItem(at: staging, to: current)
+            } catch {
+                if hadCurrent { try? manager.moveItem(at: previous, to: current) }
+                throw error
+            }
+            if manager.fileExists(atPath: previous.path) {
+                try? manager.removeItem(at: previous)
+            }
+        } catch {
+            try? manager.removeItem(at: staging)
+            throw error
+        }
+    }
+
     private static func fileURL(for relativePath: String) throws -> URL {
         guard relativePath.hasPrefix("Media/"),
               !relativePath.contains(".."),
