@@ -23,6 +23,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var stockLocations: [StockLocationRecord] = []
     @Published private(set) var wrecks: [WreckRecord] = []
     @Published private(set) var salesOrders: [SalesOrderRecord] = []
+    @Published private(set) var supplierOrders: [SupplierOrderRecord] = []
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -41,6 +42,7 @@ final class AppStore: ObservableObject {
                 stockLocations = try openedDatabase.fetchStockLocations()
                 wrecks = try openedDatabase.fetchWrecks()
                 salesOrders = try openedDatabase.fetchSalesOrders()
+                supplierOrders = try openedDatabase.fetchSupplierOrders()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -115,6 +117,25 @@ final class AppStore: ObservableObject {
         try database.insertPayment(orderID: orderID, amountCents: amountCents,
                                    method: method, reference: reference)
         try reloadSalesOrders()
+    }
+
+    func reloadSupplierOrders() throws {
+        supplierOrders = try database.fetchSupplierOrders()
+    }
+
+    func addSupplierOrder(supplierID: Int, productID: Int, quantity: Int,
+                          unitCostCents: Int) throws {
+        try database.insertSupplierOrder(supplierID: supplierID, productID: productID,
+                                          quantity: quantity, unitCostCents: unitCostCents)
+        try reloadSupplierOrders()
+    }
+
+    func receiveSupplierOrderItem(itemID: Int, quantity: Int, salePriceCents: Int,
+                                   locationID: Int?) throws {
+        try database.receiveSupplierOrderItem(itemID: itemID, quantity: quantity,
+                                              salePriceCents: salePriceCents, locationID: locationID)
+        try reloadSupplierOrders()
+        try reloadInventory()
     }
 
     func addProduct(name: String, category: String, brand: String,
