@@ -5,7 +5,7 @@ import zipfile
 import pytest
 from fastapi import HTTPException
 
-from main import validate_archive
+from api.main import validate_archive
 
 
 def make_zip(entries):
