@@ -107,5 +107,17 @@ second_reservation = connection.execute(
     "UPDATE part_units SET status='reserve' WHERE id=? AND status='disponible'", (unit_id,)
 )
 assert second_reservation.rowcount == 0, "A stock unit must not be reserved twice"
+connection.execute(
+    "INSERT INTO payments(order_id,amount_cents,payment_method,paid_at,status) VALUES (?,?,?,?,?)",
+    (order_id, 3000, "Carte bancaire", "2026-12-01T12:00:00Z", "valide"),
+)
+connection.execute(
+    "INSERT INTO payments(order_id,amount_cents,payment_method,paid_at,status) VALUES (?,?,?,?,?)",
+    (order_id, 5900, "Espèces", "2026-12-01T12:05:00Z", "valide"),
+)
+paid = connection.execute(
+    "SELECT SUM(amount_cents) FROM payments WHERE order_id=? AND status='valide'", (order_id,)
+).fetchone()[0]
+assert paid == 8900, f"Unexpected collected total: {paid}"
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders and unique stock reservation; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation and partial/full payments; foreign keys OK.")
