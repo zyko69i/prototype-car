@@ -1,271 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Magasin Pièces Auto - Prototype V1</title>
-    <style>
-        :root {
-            --bg: #f5f5f7;
-            --card: #ffffff;
-            --accent: #007aff;
-            --text: #1d1d1f;
-            --muted: #86868b;
-            --border: #e5e5ea;
-            --success: #34c759;
-            --warning: #ff9500;
-            --danger: #ff3b30;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            line-height: 1.4;
-        }
-        header {
-            background: var(--card);
-            padding: 1rem 1.25rem;
-            border-bottom: 1px solid var(--border);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-        header h1 { font-size: 1.25rem; font-weight: 600; }
-        .search {
-            flex: 1;
-            padding: 0.5rem 1rem;
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            font-size: 1rem;
-            background: var(--bg);
-        }
-        main { padding: 1rem; max-width: 1200px; margin: 0 auto; }
-        .section-title {
-            font-size: 1.1rem;
-            font-weight: 600;
-            margin: 1.5rem 0 0.75rem;
-            color: var(--text);
-        }
-        .cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-            gap: 0.75rem;
-        }
-        .card {
-            background: var(--card);
-            border-radius: 16px;
-            padding: 1rem;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-            cursor: pointer;
-            transition: transform 0.15s, box-shadow 0.15s;
-            border: 1px solid var(--border);
-        }
-        .card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
-        .card .icon { font-size: 2rem; margin-bottom: 0.5rem; }
-        .card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.25rem; }
-        .card p { font-size: 0.8rem; color: var(--muted); }
-        .badge {
-            display: inline-block;
-            padding: 0.15rem 0.5rem;
-            border-radius: 20px;
-            font-size: 0.7rem;
-            font-weight: 500;
-            margin-top: 0.5rem;
-        }
-        .badge.disponible { background: #e8f5e9; color: #2e7d32; }
-        .badge.reserve { background: #fff3e0; color: #ef6c00; }
-        .badge.vendu { background: #ffebee; color: #c62828; }
-        .panel {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.4);
-            z-index: 200;
-            align-items: flex-end;
-            justify-content: center;
-        }
-        .panel.open { display: flex; }
-        .panel-content {
-            background: var(--card);
-            width: 100%;
-            max-width: 600px;
-            max-height: 90vh;
-            border-radius: 20px 20px 0 0;
-            padding: 1.5rem;
-            overflow-y: auto;
-        }
-        .close {
-            float: right;
-            background: none;
-            border: none;
-            font-size: 1.5rem;
-            cursor: pointer;
-            color: var(--muted);
-        }
-        .kpi {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-            gap: 0.75rem;
-            margin-bottom: 1rem;
-        }
-        .kpi-card {
-            background: var(--card);
-            border-radius: 12px;
-            padding: 1rem;
-            text-align: center;
-            border: 1px solid var(--border);
-        }
-        .kpi-card .value { font-size: 1.75rem; font-weight: 700; color: var(--accent); }
-        .kpi-card .label { font-size: 0.8rem; color: var(--muted); }
-        footer {
-            text-align: center;
-            padding: 2rem;
-            color: var(--muted);
-            font-size: 0.8rem;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f6f8">
+<title>Magasin Pièces Auto — Prototype V1</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--surface:#fff;--ink:#17212b;--muted:#667482;--line:#e1e7ec;--accent:#1769aa;--good:#e7f5ec;--warn:#fff3dc;--bad:#fdebea}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:#ffffffed;backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:14px max(16px,calc((100vw - 1100px)/2));display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-size:18px;font-weight:750;white-space:nowrap}.search{flex:1;min-width:190px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;background:#f8fafb}
+main{max-width:1100px;margin:auto;padding:20px 16px 48px}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.15;margin:6px 0 8px}h2{font-size:22px;margin:0 0 8px}h3{font-size:16px;margin:0 0 4px}
+.intro{color:var(--muted);max-width:720px;margin:0 0 18px}.notice{padding:12px 14px;background:#fff8e8;border:1px solid #f1dfb8;border-radius:12px;color:#684c16;font-size:13px;margin:16px 0}
+.section-head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:28px 0 12px}.section-head h2{margin:0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{appearance:none;text-align:left;width:100%;border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;box-shadow:0 2px 6px #1525360a;color:inherit;cursor:pointer;min-height:120px;transition:transform .15s,border-color .15s}
+.card:hover,.card:focus-visible{transform:translateY(-2px);border-color:#9bbbd3;outline:none}.icon{font-size:27px;margin-bottom:10px}.card p{margin:0;color:var(--muted);font-size:13px}.count{display:inline-block;margin-top:12px;padding:4px 8px;border-radius:20px;background:#eef3f7;color:#455563;font-size:11px;font-weight:650}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}.kpi{background:white;border:1px solid var(--line);border-radius:14px;padding:14px}.kpi strong{display:block;font-size:25px;color:var(--accent)}.kpi span{font-size:12px;color:var(--muted)}
+.overlay{display:none;position:fixed;inset:0;z-index:10;background:#10182080;align-items:flex-end;justify-content:center}.overlay.open{display:flex}.sheet{width:min(760px,100%);max-height:92dvh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:20px 16px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #0002}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.sheet-top p{margin:0;color:var(--muted);font-size:13px}.close,.back{border:1px solid var(--line);background:white;border-radius:10px;padding:9px 12px;font:inherit;cursor:pointer}.subgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}.subcard{background:white;border:1px solid var(--line);border-radius:14px;padding:14px}.subcard p{margin:5px 0 0;color:var(--muted);font-size:13px}.subcard button{margin-top:12px;border:0;border-radius:9px;padding:9px 12px;background:#eaf2f8;color:#164e78;font:inherit;font-weight:650;cursor:pointer}
+.detail{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}.detail ul{padding-left:20px;color:var(--muted)}.tag{display:inline-block;padding:4px 8px;border-radius:20px;background:var(--good);font-size:12px}
+.empty{padding:22px;border:1px dashed #c8d2da;border-radius:14px;color:var(--muted);text-align:center;background:#fff}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:28px 12px}
+@media(min-width:650px){.kpis{grid-template-columns:repeat(4,1fr)}.overlay{align-items:center}.sheet{border-radius:22px;max-height:85dvh;padding:24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
-    <header>
-        <h1>🔧 Magasin Pièces Auto</h1>
-        <input type="search" class="search" placeholder="Rechercher véhicule, pièce, client...">
-    </header>
-
-    <main>
-        <div class="section-title">Tableau de bord</div>
-        <div class="kpi">
-            <div class="kpi-card">
-                <div class="value" id="kpi-vehicles">12</div>
-                <div class="label">Véhicules</div>
-            </div>
-            <div class="kpi-card">
-                <div class="value" id="kpi-parts">47</div>
-                <div class="label">Pièces disponibles</div>
-            </div>
-            <div class="kpi-card">
-                <div class="value" id="kpi-orders">3</div>
-                <div class="label">Commandes à préparer</div>
-            </div>
-            <div class="kpi-card">
-                <div class="value" id="kpi-sales">1 240 €</div>
-                <div class="label">CA du mois</div>
-            </div>
-        </div>
-
-        <div class="section-title">Navigation principale</div>
-        <div class="cards" id="main-nav">
-            <div class="card" onclick="openPanel('vehicules')">
-                <div class="icon">🚗</div>
-                <h3>Véhicules</h3>
-                <p>Stock, démontage, historique</p>
-            </div>
-            <div class="card" onclick="openPanel('demontage')">
-                <div class="icon">🔧</div>
-                <h3>Démontage</h3>
-                <p>Épaves et opérations</p>
-            </div>
-            <div class="card" onclick="openPanel('pieces')">
-                <div class="icon">📦</div>
-                <h3>Pièces et stock</h3>
-                <p>Unités physiques, emplacements</p>
-            </div>
-            <div class="card" onclick="openPanel('ventes')">
-                <div class="icon">💰</div>
-                <h3>Ventes</h3>
-                <p>Commandes, clients, paiements</p>
-            </div>
-            <div class="card" onclick="openPanel('clients')">
-                <div class="icon">👥</div>
-                <h3>Clients</h3>
-                <p>Fiches et historique</p>
-            </div>
-            <div class="card" onclick="openPanel('fournisseurs')">
-                <div class="icon">🏭</div>
-                <h3>Fournisseurs</h3>
-                <p>Commandes et réceptions</p>
-            </div>
-            <div class="card" onclick="openPanel('stats')">
-                <div class="icon">📊</div>
-                <h3>Statistiques</h3>
-                <p>CA, marges, stock</p>
-            </div>
-            <div class="card" onclick="openPanel('parametres')">
-                <div class="icon">⚙️</div>
-                <h3>Paramètres</h3>
-                <p>Sauvegarde, utilisateurs</p>
-            </div>
-        </div>
-    </main>
-
-    <!-- Panneaux modaux -->
-    <div class="panel" id="panel-vehicules">
-        <div class="panel-content">
-            <button class="close" onclick="closePanels()">✕</button>
-            <h2>Véhicules</h2>
-            <p style="color:var(--muted); margin: 0.5rem 0 1rem;">Interface en vignettes — prototype</p>
-            <div class="cards">
-                <div class="card">
-                    <div class="icon">📸</div>
-                    <h3>Renault Clio III</h3>
-                    <p>2012 • 145 000 km</p>
-                    <span class="badge disponible">En stock</span>
-                </div>
-                <div class="card">
-                    <div class="icon">📸</div>
-                    <h3>Peugeot 308</h3>
-                    <p>2015 • 98 000 km</p>
-                    <span class="badge reserve">À démonter</span>
-                </div>
-            </div>
-            <p style="margin-top:1.5rem; font-size:0.9rem; color:var(--muted);">Les fiches détaillées s'ouvrent en sous-panneau avec sections repliables (identité, achat, photos, démontage, pièces récupérées).</p>
-        </div>
-    </div>
-
-    <div class="panel" id="panel-pieces">
-        <div class="panel-content">
-            <button class="close" onclick="closePanels()">✕</button>
-            <h2>Pièces et stock</h2>
-            <p style="color:var(--muted); margin: 0.5rem 0 1rem;">Unités physiques distinctes du catalogue</p>
-            <div class="cards">
-                <div class="card">
-                    <div class="icon">⚙️</div>
-                    <h3>Moteur 1.5 dCi</h3>
-                    <p>Réf. K9K • 450 €</p>
-                    <span class="badge disponible">Disponible • A1</span>
-                </div>
-                <div class="card">
-                    <div class="icon">🚪</div>
-                    <h3>Portière avant gauche</h3>
-                    <p>Clio III • 85 €</p>
-                    <span class="badge reserve">Réservé</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <footer>
-        Prototype de démonstration basé sur le dossier de conception V1<br>
-        Local-first • SQLite • Interface vignettes • Hors connexion
-    </footer>
-
-    <script>
-        function openPanel(id) {
-            closePanels();
-            document.getElementById('panel-' + id).classList.add('open');
-        }
-        function closePanels() {
-            document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
-        }
-        // Fermer en cliquant à l'extérieur
-        document.querySelectorAll('.panel').forEach(panel => {
-            panel.addEventListener('click', (e) => {
-                if (e.target === panel) closePanels();
-            });
-        });
-    </script>
-</body>
-</html>
+<header><div class="brand">🔧 Magasin Pièces Auto</div><input id="search" class="search" type="search" placeholder="Rechercher une rubrique…" aria-label="Rechercher une rubrique"></header>
+<main>
+<div class="eyebrow">Prototype fonctionnel de navigation · V1</div>
+<h1>Votre magasin, en un coup d’œil</h1>
+<p class="intro">Une navigation pensée pour le téléphone : ouvrez une vignette, choisissez une sous-rubrique et revenez à l’accueil en un geste.</p>
+<div class="notice"><strong>Mode démonstration :</strong> les exemples et indicateurs ci-dessous sont fictifs. Cette version valide les écrans et la navigation ; elle n’enregistre pas encore les opérations dans SQLite.</div>
+<div class="kpis">
+<div class="kpi"><strong>12</strong><span>Véhicules enregistrés · exemple</span></div>
+<div class="kpi"><strong>47</strong><span>Pièces disponibles · exemple</span></div>
+<div class="kpi"><strong>3</strong><span>Commandes à préparer · exemple</span></div>
+<div class="kpi"><strong>1 240 €</strong><span>CA du mois · exemple</span></div>
+</div>
+<div class="section-head"><div><div class="eyebrow">Accueil</div><h2>Rubriques principales</h2></div></div>
+<div id="nav" class="grid" aria-label="Rubriques principales"></div>
+<div class="section-head"><div><div class="eyebrow">Prochaine étape</div><h2>À connecter</h2></div></div>
+<div class="detail"><span class="tag">Prototype UI</span><p>La navigation et les sous-rubriques sont présentées avec des données d’exemple. La prochaine phase consiste à choisir la cible mobile, puis à relier les écrans aux services métier et à une base SQLite locale.</p></div>
+</main>
+<div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+<section class="sheet">
+<div class="sheet-top"><div><div class="eyebrow">Rubrique</div><h2 id="panelTitle">Rubrique</h2><p id="panelDesc"></p></div><button class="close" id="close" aria-label="Fermer">✕ Fermer</button></div>
+<div id="panelContent"></div>
+</section>
+</div>
+<footer>Prototype V1 · Local-first visé · SQLite prévu · Fonctionnement hors connexion à intégrer</footer>
+<script>
+const sections=[
+{id:"dashboard",icon:"📊",name:"Tableau de bord",desc:"Activité et alertes",items:["Vue générale","Véhicules à démonter","Commandes à préparer","Alertes de stock","Chiffre d’affaires et période"]},
+{id:"vehicles",icon:"🚗",name:"Véhicules",desc:"Parc, achats et historique",items:["Ajouter un véhicule","En stock","À démonter","En cours de démontage","Démontés","Terminés ou évacués"]},
+{id:"dismantling",icon:"🔧",name:"Démontage",desc:"Épaves et opérations",items:["Dossiers d’épaves","Opérations à effectuer","Opérations terminées","Pièces récupérées","Historique de démontage"]},
+{id:"stock",icon:"📦",name:"Pièces et stock",desc:"Catalogue et exemplaires physiques",items:["Recherche de pièces","Toutes les pièces","Disponibles","Réservées","En préparation","Vendues","Emplacements"]},
+{id:"sales",icon:"💶",name:"Ventes",desc:"Commandes, paiements et retours",items:["Nouvelle vente","Commandes en cours","Commandes à préparer","Paiements","Livraisons","Retours et remboursements","Historique des ventes"]},
+{id:"customers",icon:"👥",name:"Clients",desc:"Fiches et historique client",items:["Ajouter un client","Liste des clients","Historique des achats","Soldes et paiements"]},
+{id:"suppliers",icon:"🏭",name:"Fournisseurs",desc:"Achats et réceptions",items:["Ajouter un fournisseur","Répertoire fournisseurs","Commandes fournisseurs","Réceptions","Historique des achats"]},
+{id:"stats",icon:"📈",name:"Statistiques",desc:"Indicateurs et rapports",items:["Chiffre d’affaires","Marges","Valeur du stock","Ventes par période","Performance des véhicules","Exporter un rapport"]},
+{id:"settings",icon:"⚙️",name:"Paramètres",desc:"Données, sauvegarde et sécurité",items:["Utilisateurs et accès","Sauvegarder les données","Restaurer une sauvegarde","Historique des sauvegardes","Gestion des photos et documents","Journal des actions","Réinitialisation sécurisée"]}
+];
+const nav=document.getElementById("nav"),overlay=document.getElementById("overlay"),title=document.getElementById("panelTitle"),desc=document.getElementById("panelDesc"),content=document.getElementById("panelContent");
+function renderNav(filter=""){nav.innerHTML="";const q=filter.trim().toLocaleLowerCase("fr");const matches=sections.filter(s=>(s.name+" "+s.desc+" "+s.items.join(" ")).toLocaleLowerCase("fr").includes(q));if(!matches.length){nav.innerHTML='<div class="empty">Aucune rubrique trouvée.</div>';return;}matches.forEach(s=>{const b=document.createElement("button");b.className="card";b.type="button";b.innerHTML='<div class="icon">'+s.icon+'</div><h3>'+s.name+'</h3><p>'+s.desc+'</p><span class="count">'+s.items.length+' sous-rubriques</span>';b.addEventListener("click",()=>openSection(s.id));nav.appendChild(b);});}
+function openSection(id){const s=sections.find(x=>x.id===id);if(!s)return;title.textContent=s.icon+" "+s.name;desc.textContent=s.desc;content.innerHTML='<div class="subgrid">'+s.items.map((item,i)=>'<article class="subcard"><h3>'+item+'</h3><p>Accéder à cette rubrique et consulter ses informations.</p><button type="button" data-item="'+i+'">Ouvrir</button></article>').join("")+'</div><div class="detail"><strong>À savoir</strong><p>Écran de démonstration : aucune donnée métier n’est modifiée ou enregistrée à ce stade.</p></div>';content.querySelectorAll("button[data-item]").forEach(b=>b.addEventListener("click",()=>showPlaceholder(s,s.items[Number(b.dataset.item)])));overlay.classList.add("open");document.body.style.overflow="hidden";document.getElementById("close").focus();}
+function showPlaceholder(section,item){content.innerHTML='<button class="back" type="button" id="back">← Retour à '+section.name+'</button><div class="detail"><div class="eyebrow">'+section.name+'</div><h2>'+item+'</h2><p>Cette vue est identifiée dans le dossier fonctionnel V1. Son formulaire et ses données seront développés lors du branchement du module métier.</p><div class="empty">Aucune donnée de démonstration pour cet écran.</div></div>';document.getElementById("back").addEventListener("click",()=>openSection(section.id));}
+function closePanel(){overlay.classList.remove("open");document.body.style.overflow="";}document.getElementById("close").addEventListener("click",closePanel);overlay.addEventListener("click",e=>{if(e.target===overlay)closePanel();});document.addEventListener("keydown",e=>{if(e.key==="Escape")closePanel();});document.getElementById("search").addEventListener("input",e=>renderNav(e.target.value));renderNav();
+</script>
+</body></html>
