@@ -35,13 +35,17 @@ enum SimpleZIPArchive {
         }
         var output = Data()
         var centralDirectory = Data()
+        var totalExpanded = 0
 
         for entry in entries {
             guard isSafePath(entry.name) else { throw SimpleZIPError.unsafePath }
             let name = Data(entry.name.utf8)
-            guard name.count <= Int(UInt16.max), entry.data.count <= Int(UInt32.max) else {
+            guard name.count <= Int(UInt16.max), entry.data.count <= maximumEntrySize,
+                  entry.data.count <= Int(UInt32.max),
+                  totalExpanded <= maximumExpandedSize - entry.data.count else {
                 throw SimpleZIPError.archiveTooLarge
             }
+            totalExpanded += entry.data.count
             let size = UInt32(entry.data.count)
             let checksum = crc32(entry.data)
             let localOffset = UInt32(output.count)
@@ -150,7 +154,7 @@ enum SimpleZIPArchive {
                   isSafePath(name), !files.keys.contains(name) else {
                 throw SimpleZIPError.unsafePath
             }
-            guard flags & 0x0001 == 0, method == 0 else {
+            guard flags & 0x0001 == 0, flags & 0x0008 == 0, method == 0 else {
                 throw SimpleZIPError.unsupportedCompression
             }
             let compressedSize = Int(compressedSizeRaw)
