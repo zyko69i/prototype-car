@@ -108,6 +108,11 @@ struct CustomersView: View {
         }
         .navigationTitle("Clients")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink { SalesOrdersView() } label: {
+                    Label("Ventes", systemImage: "cart")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingForm = true } label: { Label("Ajouter", systemImage: "plus") }
             }
@@ -719,6 +724,148 @@ private struct DismantlingOperationFormView: View {
         do {
             try store.addDismantlingOperation(wreckID: wreckID, operationType: operationType,
                                               description: details, performedAt: formatter.string(from: date))
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+
+struct SalesOrdersView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showingForm = false
+    @State private var loadError: String?
+
+    private var availableUnits: [StockUnitRecord] {
+        store.stockUnits.filter { $0.status == "disponible" }
+    }
+
+    var body: some View {
+        Group {
+            if store.salesOrders.isEmpty {
+                ContentUnavailableView("Aucune commande", systemImage: "cart",
+                                       description: Text("Créez une vente pour réserver un exemplaire physique à un client."))
+            } else {
+                List(store.salesOrders) { order in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(order.orderNumber).font(.headline)
+                            Spacer()
+                            Text(order.status.replacingOccurrences(of: "_", with: " "))
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        }
+                        Text(order.customerName).font(.subheadline)
+                        if !order.itemDescription.isEmpty {
+                            Text(order.itemDescription).font(.caption).foregroundStyle(.secondary)
+                        }
+                        HStack {
+                            Text("Solde : \(VehiclePurchasesView.euros(order.balanceCents))")
+                            Spacer()
+                            Text(VehiclePurchasesView.euros(order.totalAmountCents))
+                                .fontWeight(.semibold)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listStyle(.insetGrouped)
+            }
+        }
+        .navigationTitle("Commandes et ventes")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingForm = true } label: { Label("Nouvelle vente", systemImage: "plus") }
+                    .disabled(store.customers.isEmpty || availableUnits.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showingForm) {
+            NavigationStack { SalesOrderFormView() }
+        }
+        .onAppear {
+            do {
+                try store.reloadSalesOrders()
+                try store.reloadInventory()
+            } catch { loadError = error.localizedDescription }
+        }
+        .alert("Impossible de charger les commandes", isPresented: Binding(
+            get: { loadError != nil }, set: { if !$0 { loadError = nil } }
+        )) {
+            Button("OK", role: .cancel) { loadError = nil }
+        } message: { Text(loadError ?? "") }
+    }
+}
+
+private struct SalesOrderFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var customerID = 0
+    @State private var stockUnitID = 0
+    @State private var discount = "0,00"
+    @State private var notes = ""
+    @State private var error: String?
+
+    private var availableUnits: [StockUnitRecord] {
+        store.stockUnits.filter { $0.status == "disponible" }
+    }
+
+    private var selectedUnit: StockUnitRecord? {
+        availableUnits.first(where: { $0.id == stockUnitID })
+    }
+
+    var body: some View {
+        Form {
+            Section("Client") {
+                Picker("Client", selection: $customerID) {
+                    ForEach(store.customers) { customer in
+                        Text(customer.name).tag(customer.id)
+                    }
+                }
+            }
+            Section("Pièce à vendre") {
+                Picker("Exemplaire", selection: $stockUnitID) {
+                    ForEach(availableUnits) { unit in
+                        Text("\(unit.productName) · \(VehiclePurchasesView.euros(unit.salePriceCents)) · #\(unit.id)")
+                            .tag(unit.id)
+                    }
+                }
+                if let unit = selectedUnit {
+                    LabeledContent("Prix catalogue", value: VehiclePurchasesView.euros(unit.salePriceCents))
+                    TextField("Remise (€)", text: $discount).keyboardType(.decimalPad)
+                }
+            }
+            Section("Commande") {
+                TextField("Notes", text: $notes, axis: .vertical)
+                Text("La pièce est réservée dans une transaction SQLite. Une seconde commande ne peut pas réserver le même exemplaire.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouvelle vente")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Créer") { save() }.disabled(store.customers.isEmpty || availableUnits.isEmpty)
+            }
+        }
+        .onAppear {
+            if customerID == 0 { customerID = store.customers.first?.id ?? 0 }
+            if stockUnitID == 0 { stockUnitID = availableUnits.first?.id ?? 0 }
+        }
+        .alert("Création impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let raw = discount.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let decimal = Decimal(string: raw), decimal >= 0 else {
+            error = "Saisissez une remise valide."
+            return
+        }
+        let discountCents = NSDecimalNumber(decimal: decimal * 100).intValue
+        do {
+            try store.addSalesOrder(customerID: customerID, stockUnitID: stockUnitID,
+                                    discountCents: discountCents, notes: notes)
             dismiss()
         } catch { error = error.localizedDescription }
     }
