@@ -30,7 +30,7 @@ enum SimpleZIPArchive {
     static let maximumEntries = 10_000
 
     static func create(entries: [Entry]) throws -> Data {
-        guard !entries.isEmpty, entries.count <= Int(UInt16.max) else {
+        guard !entries.isEmpty, entries.count <= maximumEntries, entries.count <= Int(UInt16.max) else {
             throw SimpleZIPError.archiveTooLarge
         }
         var output = Data()
@@ -117,9 +117,15 @@ enum SimpleZIPArchive {
             }
         }
         guard let end = endOffset,
+              data.readLE(UInt16.self, at: end + 4) == 0,
+              data.readLE(UInt16.self, at: end + 6) == 0,
+              let entriesOnDisk = data.readLE(UInt16.self, at: end + 8),
               let entryCountRaw = data.readLE(UInt16.self, at: end + 10),
+              entriesOnDisk == entryCountRaw,
               let centralSizeRaw = data.readLE(UInt32.self, at: end + 12),
-              let centralOffsetRaw = data.readLE(UInt32.self, at: end + 16) else {
+              let centralOffsetRaw = data.readLE(UInt32.self, at: end + 16),
+              let commentLength = data.readLE(UInt16.self, at: end + 20),
+              end + 22 + Int(commentLength) == data.count else {
             throw SimpleZIPError.invalidArchive
         }
         let entryCount = Int(entryCountRaw)
@@ -154,7 +160,7 @@ enum SimpleZIPArchive {
                   isSafePath(name), !files.keys.contains(name) else {
                 throw SimpleZIPError.unsafePath
             }
-            guard flags & 0x0001 == 0, flags & 0x0008 == 0, method == 0 else {
+            guard flags == 0x0800, method == 0 else {
                 throw SimpleZIPError.unsupportedCompression
             }
             let compressedSize = Int(compressedSizeRaw)
@@ -168,10 +174,15 @@ enum SimpleZIPArchive {
             guard data.readLE(UInt32.self, at: localOffset) == 0x04034b50,
                   let localFlags = data.readLE(UInt16.self, at: localOffset + 6),
                   let localMethod = data.readLE(UInt16.self, at: localOffset + 8),
+                  let localChecksum = data.readLE(UInt32.self, at: localOffset + 14),
+                  let localCompressedSize = data.readLE(UInt32.self, at: localOffset + 18),
+                  let localExpandedSize = data.readLE(UInt32.self, at: localOffset + 22),
                   let localNameLength = data.readLE(UInt16.self, at: localOffset + 26),
                   let localExtraLength = data.readLE(UInt16.self, at: localOffset + 28),
                   Int(localNameLength) == nameLength,
-                  localFlags == flags, localMethod == method else {
+                  localFlags == flags, localMethod == method,
+                  localChecksum == checksum, localCompressedSize == compressedSizeRaw,
+                  localExpandedSize == expandedSizeRaw else {
                 throw SimpleZIPError.invalidArchive
             }
             let localNameStart = localOffset + 30
