@@ -18,6 +18,9 @@ final class AppStore: ObservableObject {
     @Published private(set) var suppliers: [SupplierRecord] = []
     @Published private(set) var customers: [CustomerRecord] = []
     @Published private(set) var purchases: [VehiclePurchaseRecord] = []
+    @Published private(set) var products: [ProductRecord] = []
+    @Published private(set) var stockUnits: [StockUnitRecord] = []
+    @Published private(set) var stockLocations: [StockLocationRecord] = []
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -31,6 +34,9 @@ final class AppStore: ObservableObject {
                 suppliers = try openedDatabase.fetchSuppliers()
                 customers = try openedDatabase.fetchCustomers()
                 purchases = try openedDatabase.fetchVehiclePurchases()
+                products = try openedDatabase.fetchProducts()
+                stockUnits = try openedDatabase.fetchStockUnits()
+                stockLocations = try openedDatabase.fetchStockLocations()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -50,6 +56,29 @@ final class AppStore: ObservableObject {
         suppliers = try database.fetchSuppliers()
         customers = try database.fetchCustomers()
         purchases = try database.fetchVehiclePurchases()
+    }
+
+    func reloadInventory() throws {
+        products = try database.fetchProducts()
+        stockUnits = try database.fetchStockUnits()
+        stockLocations = try database.fetchStockLocations()
+    }
+
+    func addProduct(name: String, category: String, brand: String,
+                    reference: String, description: String) throws {
+        let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedName.isEmpty else { throw StoreError.execute("La désignation est obligatoire.") }
+        try database.insertProduct(name: cleanedName, category: category, brand: brand,
+                                   reference: reference, description: description)
+        try reloadInventory()
+    }
+
+    func addStockUnit(productID: Int, sourceVehicleID: Int?, condition: String,
+                      salePriceCents: Int, locationID: Int?) throws {
+        try database.insertStockUnit(productID: productID, sourceVehicleID: sourceVehicleID,
+                                     sourceSupplierOrderItemID: nil, condition: condition,
+                                     salePriceCents: salePriceCents, locationID: locationID)
+        try reloadInventory()
     }
 
     func addSupplier(name: String, contactName: String, email: String, phone: String,
@@ -214,6 +243,8 @@ struct ModuleView: View {
                 SuppliersView()
             } else if module.id == "sales" {
                 CustomersView()
+            } else if module.id == "stock" {
+                InventoryView()
             } else {
                 List {
                     ForEach(module.items, id: \.self) { item in
