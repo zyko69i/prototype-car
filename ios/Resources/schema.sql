@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS part_units (
   public_id TEXT NOT NULL UNIQUE,
   product_id INTEGER NOT NULL REFERENCES part_products(id),
   source_vehicle_id INTEGER REFERENCES vehicles(id),
+  source_supplier_order_item_id INTEGER REFERENCES supplier_order_items(id),
   condition TEXT,
   sale_price_cents INTEGER NOT NULL DEFAULT 0 CHECK(sale_price_cents >= 0),
   status TEXT NOT NULL DEFAULT 'disponible' CHECK(status IN ('disponible','reserve','preparation','vendu','retourne','retire')),
