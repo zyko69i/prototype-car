@@ -456,6 +456,13 @@ struct AppLockView: View {
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
     @State private var error: String?
+    @State private var backupDocument: BackupFileDocument?
+    @State private var isExportingBackup = false
+    @State private var isImportingBackup = false
+    @State private var pendingRestoreData: Data?
+    @State private var showingRestoreConfirmation = false
+    @State private var alertTitle = "Sauvegarde"
+    @State private var alertMessage: String?
 
     var body: some View {
         Form {
@@ -478,17 +485,109 @@ struct SettingsView: View {
                 Text("Le verrouillage biométrique protège l'accès à l'interface. Il ne chiffre pas à lui seul le fichier SQLite.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("Sauvegarde locale") {
+                Button {
+                    createBackup()
+                } label: {
+                    Label("Créer une sauvegarde ZIP", systemImage: "archivebox")
+                }
+                Button {
+                    isImportingBackup = true
+                } label: {
+                    Label("Restaurer une sauvegarde ZIP", systemImage: "arrow.clockwise")
+                }
+                Text("La sauvegarde comprend la base SQLite et les photos/documents locaux. Le ZIP est exporté dans Fichiers ou vers l'emplacement choisi. La restauration remplace les données locales après vérification de l'archive, de l'intégrité SQLite et des empreintes des médias.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Stockage") {
                 LabeledContent("Mode", value: "Local uniquement")
-                Text("Aucun compte distant, serveur ou synchronisation cloud. Les sauvegardes exportables seront ajoutées dans cette rubrique.")
+                Text("Aucun compte distant, serveur ou synchronisation cloud. Les sauvegardes restent sous votre contrôle.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Paramètres")
         .navigationBarTitleDisplayMode(.inline)
+        .fileExporter(isPresented: $isExportingBackup,
+                      document: backupDocument,
+                      contentType: .zip,
+                      defaultFilename: backupFilename) { result in
+            switch result {
+            case .success:
+                showBackupAlert(title: "Sauvegarde exportée", message: "Le fichier ZIP a été enregistré à l'emplacement choisi.")
+            case .failure(let exportError):
+                showBackupAlert(title: "Export impossible", message: exportError.localizedDescription)
+            }
+        }
+        .fileImporter(isPresented: $isImportingBackup,
+                      allowedContentTypes: [.zip],
+                      allowsMultipleSelection: false) { result in
+            importBackup(result)
+        }
+        .confirmationDialog("Remplacer les données de cet iPhone ?", isPresented: $showingRestoreConfirmation,
+                            titleVisibility: .visible) {
+            Button("Restaurer et remplacer les données", role: .destructive) {
+                restoreBackup()
+            }
+            Button("Annuler", role: .cancel) { pendingRestoreData = nil }
+        } message: {
+            Text("La sauvegarde vérifiée remplacera la base SQLite et les médias actuellement présents sur cet iPhone.")
+        }
+        .alert(alertTitle, isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { alertMessage = nil }
+        } message: { Text(alertMessage ?? "") }
         .alert("Sécurité indisponible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
+    }
+
+    private var backupFilename: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HHmm"
+        return "magasin-pieces-auto-\(formatter.string(from: Date()))"
+    }
+
+    private func createBackup() {
+        do {
+            backupDocument = BackupFileDocument(data: try store.createBackupData())
+            isExportingBackup = true
+        } catch {
+            showBackupAlert(title: "Sauvegarde impossible", message: error.localizedDescription)
+        }
+    }
+
+    private func importBackup(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            let values = try url.resourceValues(forKeys: [.fileSizeKey])
+            if let size = values.fileSize, size > SimpleZIPArchive.maximumArchiveSize {
+                throw SimpleZIPError.archiveTooLarge
+            }
+            pendingRestoreData = try Data(contentsOf: url)
+            showingRestoreConfirmation = true
+        } catch {
+            showBackupAlert(title: "Import impossible", message: error.localizedDescription)
+        }
+    }
+
+    private func restoreBackup() {
+        guard let data = pendingRestoreData else { return }
+        do {
+            try store.restoreBackupData(data)
+            pendingRestoreData = nil
+            showBackupAlert(title: "Restauration terminée", message: "La base locale et les médias ont été restaurés.")
+        } catch {
+            showBackupAlert(title: "Restauration impossible", message: error.localizedDescription)
+        }
+    }
+
+    private func showBackupAlert(title: String, message: String) {
+        alertTitle = title
+        alertMessage = message
     }
 }
 
