@@ -885,7 +885,10 @@ private struct SalesOrderDetailView: View {
     @EnvironmentObject private var store: AppStore
     let order: SalesOrderRecord
     @State private var payments: [PaymentRecord] = []
+    @State private var returns: [ReturnRecord] = []
     @State private var showingPaymentForm = false
+    @State private var showingReturnForm = false
+    @State private var confirmingDelivery = false
     @State private var error: String?
 
     private var currentOrder: SalesOrderRecord {
@@ -929,14 +932,50 @@ private struct SalesOrderDetailView: View {
                     }
                 }
             }
+            Section("Livraison et retours") {
+                if currentOrder.status == "payee" {
+                    Button { confirmingDelivery = true } label: {
+                        Label("Remettre au client au comptoir", systemImage: "shippingbox")
+                    }
+                } else if currentOrder.status == "terminee" {
+                    Button { showingReturnForm = true } label: {
+                        Label("Enregistrer un retour", systemImage: "arrow.uturn.backward")
+                    }
+                }
+                if returns.isEmpty {
+                    Text("Aucun retour enregistré.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(returns) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.reason).font(.headline)
+                            Text(item.status.replacingOccurrences(of: "_", with: " "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !item.condition.isEmpty { Text("État : \(item.condition)").font(.caption) }
+                            Text("Remboursé : \(VehiclePurchasesView.euros(item.refundCents))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
         }
         .navigationTitle(currentOrder.orderNumber)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingPaymentForm, onDismiss: { reload() }) {
             NavigationStack { PaymentFormView(order: currentOrder) }
         }
+        .sheet(isPresented: $showingReturnForm, onDismiss: { reload() }) {
+            NavigationStack { ReturnFormView(order: currentOrder) }
+        }
+        .confirmationDialog("Confirmer la remise au client ?", isPresented: $confirmingDelivery, titleVisibility: .visible) {
+            Button("Confirmer la livraison", role: .destructive) { deliver() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("La commande doit être intégralement encaissée. La pièce passera au statut vendu et sortira du stock.")
+        }
         .onAppear { reload() }
         .onChange(of: currentOrder.paidAmountCents) { _, _ in reload() }
+        .onChange(of: currentOrder.status) { _, _ in reload() }
         .alert("Impossible de charger les paiements", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } }
         )) {
@@ -948,6 +987,7 @@ private struct SalesOrderDetailView: View {
         do {
             try store.reloadSalesOrders()
             payments = try store.paymentRecords(orderID: order.id)
+            returns = try store.returnRecords(orderID: order.id)
         } catch { error = error.localizedDescription }
     }
 }
@@ -1233,6 +1273,62 @@ private struct SupplierReceiptFormView: View {
         do {
             try store.receiveSupplierOrderItem(itemID: order.itemID, quantity: quantityValue,
                                                salePriceCents: cents, locationID: locationID == 0 ? nil : locationID)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+
+private struct ReturnFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let order: SalesOrderRecord
+    @State private var reason = ""
+    @State private var condition = ""
+    @State private var decision = "remise_en_stock"
+    @State private var refund = "0,00"
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Retour client") {
+                TextField("Motif du retour *", text: $reason, axis: .vertical)
+                TextField("État de la pièce au retour", text: $condition)
+                Picker("Décision", selection: $decision) {
+                    Text("Contrôlée et remise en stock").tag("remise_en_stock")
+                    Text("Mise au rebut").tag("rebut")
+                }
+                TextField("Montant remboursé (€)", text: $refund).keyboardType(.decimalPad)
+            }
+            Section {
+                Text("Le remboursement ne peut pas dépasser les encaissements de la commande. La décision de stock et le remboursement sont conservés dans l'historique.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Retour de pièce")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Valider le retour") { save() }
+                    .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .alert("Retour impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let raw = refund.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let decimal = Decimal(string: raw), decimal >= 0 else {
+            error = "Saisissez un montant de remboursement valide."
+            return
+        }
+        let refundCents = NSDecimalNumber(decimal: decimal * 100).intValue
+        do {
+            try store.recordReturn(orderID: order.id, reason: reason, condition: condition,
+                                   decision: decision, refundCents: refundCents)
             dismiss()
         } catch { error = error.localizedDescription }
     }
