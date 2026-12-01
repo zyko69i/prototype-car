@@ -442,6 +442,7 @@ final class SQLiteStore {
 
     func insertStockUnit(productID: Int, sourceVehicleID: Int?, sourceSupplierOrderItemID: Int?,
                          condition: String, salePriceCents: Int, locationID: Int?) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
         guard salePriceCents >= 0 else { throw StoreError.execute("Le prix ne peut pas être négatif.") }
         try execute("BEGIN IMMEDIATE TRANSACTION;")
         do {
@@ -454,16 +455,18 @@ final class SQLiteStore {
                                sourceSupplierOrderItemID.map(SQLValue.integer) ?? .null,
                                optional(condition), .integer(salePriceCents),
                                locationID.map(SQLValue.integer) ?? .null])
+            let unitID = Int(sqlite3_last_insert_rowid(db))
             if let locationID {
                 try run("""
                     INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
-                    VALUES (last_insert_rowid(),NULL,?,'entree','Création de l’unité de stock');
-                    """, values: [.integer(locationID)])
+                    VALUES (?,NULL,?,'entree','Création de l’unité de stock');
+                    """, values: [.integer(unitID), .integer(locationID)])
             }
             try run("""
                 INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
-                VALUES ('create','part_unit',CAST(last_insert_rowid() AS TEXT),?);
-                """, values: [.text(auditJSON(["product_id": productID, "sale_price_cents": salePriceCents]))])
+                VALUES ('create','part_unit',?,?);
+                """, values: [.text(String(unitID)),
+                               .text(auditJSON(["product_id": productID, "sale_price_cents": salePriceCents]))])
             try execute("COMMIT;")
         } catch {
             try? execute("ROLLBACK;")
