@@ -1,0 +1,43 @@
+name: iOS validation
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  push:
+    branches:
+      - main
+      - "reprise/**"
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  sqlite-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate SQLite schema and vehicle insert
+        run: python ios/Scripts/validate_schema.py
+
+  ios-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml --project ios/MagasinPiecesAuto.xcodeproj
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild \
+            -project ios/MagasinPiecesAuto.xcodeproj \
+            -scheme MagasinPiecesAuto \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
