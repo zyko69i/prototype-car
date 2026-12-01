@@ -128,6 +128,15 @@ struct ReturnRecord: Identifiable {
     let refundCents: Int
 }
 
+struct MediaAttachmentRecord: Identifiable {
+    let id: Int
+    let storagePath: String
+    let mimeType: String
+    let fileSize: Int
+    let checksum: String
+    let purpose: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -619,6 +628,59 @@ final class SQLiteStore {
 
 
 
+
+
+    func fetchMedia(entityType: String, entityID: Int) throws -> [MediaAttachmentRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT m.id,m.storage_path,m.mime_type,COALESCE(m.file_size,0),COALESCE(m.checksum,''),
+               COALESCE(l.purpose,'')
+        FROM media_links l JOIN media m ON m.id=l.media_id
+        WHERE l.entity_type=? AND l.entity_id=?
+        ORDER BY m.created_at DESC,m.id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        bind([.text(entityType), .integer(entityID)], to: statement)
+        var rows: [MediaAttachmentRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(MediaAttachmentRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                              storagePath: columnText(statement, 1),
+                                              mimeType: columnText(statement, 2),
+                                              fileSize: Int(sqlite3_column_int64(statement, 3)),
+                                              checksum: columnText(statement, 4),
+                                              purpose: columnText(statement, 5)))
+        }
+        return rows
+    }
+
+    func insertMedia(storagePath: String, mimeType: String, fileSize: Int,
+                     checksum: String, entityType: String, entityID: Int, purpose: String) throws {
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            try run("""
+                INSERT INTO media(storage_path,mime_type,file_size,checksum)
+                VALUES (?,?,?,?);
+                """, values: [.text(storagePath), .text(mimeType), .integer(fileSize), .text(checksum)])
+            let mediaID = try scalarID("SELECT last_insert_rowid();", values: [])
+            try run("""
+                INSERT INTO media_links(media_id,entity_type,entity_id,purpose)
+                VALUES (?,?,?,?);
+                """, values: [.integer(mediaID), .text(entityType), .integer(entityID), optional(purpose)])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('attach_media',?,?,?);
+                """, values: [.text(entityType), .text(String(entityID)),
+                               .text(auditJSON(["media_id": mediaID, "mime_type": mimeType, "purpose": purpose]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
 
     func deliverSalesOrder(orderID: Int) throws {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
