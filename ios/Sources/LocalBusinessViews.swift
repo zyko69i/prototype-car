@@ -276,3 +276,207 @@ private struct VehiclePurchaseFormView: View {
         } catch { error = error.localizedDescription }
     }
 }
+
+
+struct InventoryView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showingProductForm = false
+    @State private var showingUnitForm = false
+
+    var body: some View {
+        List {
+            Section("Catalogue — types de pièces") {
+                if store.products.isEmpty {
+                    Text("Aucune référence catalogue. Créez d'abord un type de pièce.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(store.products) { product in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(product.name).font(.headline)
+                            Text([product.brand, product.reference].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !product.category.isEmpty {
+                                Text(product.category).font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+
+            Section("Exemplaires physiques") {
+                if store.stockUnits.isEmpty {
+                    Text("Aucune pièce physique en stock.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(store.stockUnits) { unit in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(unit.productName).font(.headline)
+                                Spacer()
+                                Text(unit.status.replacingOccurrences(of: "_", with: " "))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(unit.status == "disponible" ? .green : .secondary)
+                            }
+                            HStack {
+                                Text(unit.condition.isEmpty ? "État non renseigné" : unit.condition)
+                                Spacer()
+                                Text(VehiclePurchasesView.euros(unit.salePriceCents))
+                                    .fontWeight(.semibold)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            if !unit.sourceVehicleLabel.isEmpty {
+                                Label("Provenance : \(unit.sourceVehicleLabel)", systemImage: "car")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Label(unit.locationLabel, systemImage: "mappin.and.ellipse")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Pièces & stock")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Créer une référence catalogue", systemImage: "tag") { showingProductForm = true }
+                    Button("Ajouter un exemplaire physique", systemImage: "shippingbox") { showingUnitForm = true }
+                        .disabled(store.products.isEmpty)
+                } label: {
+                    Label("Ajouter", systemImage: "plus")
+                }
+            }
+        }
+        .sheet(isPresented: $showingProductForm) {
+            NavigationStack { ProductFormView() }
+        }
+        .sheet(isPresented: $showingUnitForm) {
+            NavigationStack { StockUnitFormView() }
+        }
+        .onAppear {
+            do { try store.reloadInventory() }
+            catch { }
+        }
+    }
+}
+
+private struct ProductFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var category = ""
+    @State private var brand = ""
+    @State private var reference = ""
+    @State private var details = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Référence catalogue") {
+                TextField("Désignation *", text: $name)
+                TextField("Catégorie", text: $category)
+                TextField("Marque", text: $brand)
+                TextField("Référence constructeur", text: $reference)
+                TextField("Description", text: $details, axis: .vertical)
+            }
+            Section {
+                Text("Cette fiche décrit un type de pièce. Elle ne représente pas un exemplaire physique en stock.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouvelle référence")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Enregistrer") { save() }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .alert("Enregistrement impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        do {
+            try store.addProduct(name: name, category: category, brand: brand,
+                                 reference: reference, description: details)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+private struct StockUnitFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var productID = 0
+    @State private var vehicleID = 0
+    @State private var locationID = 0
+    @State private var condition = "Occasion"
+    @State private var price = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Pièce physique") {
+                Picker("Référence catalogue", selection: $productID) {
+                    ForEach(store.products) { product in
+                        Text(product.name).tag(product.id)
+                    }
+                }
+                Picker("Véhicule d'origine", selection: $vehicleID) {
+                    Text("Non renseigné").tag(0)
+                    ForEach(store.vehicles) { vehicle in
+                        Text("\(vehicle.make) \(vehicle.model) · #\(vehicle.id)").tag(vehicle.id)
+                    }
+                }
+                TextField("État", text: $condition)
+                TextField("Prix de vente (€)", text: $price).keyboardType(.decimalPad)
+                Picker("Emplacement", selection: $locationID) {
+                    Text("Non rangé").tag(0)
+                    ForEach(store.stockLocations) { location in
+                        Text("\(location.code) · \(location.name)").tag(location.id)
+                    }
+                }
+            }
+            Section {
+                Text("Chaque exemplaire est enregistré comme une unité distincte, avec sa provenance et son emplacement.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouvel exemplaire")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Enregistrer") { save() }.disabled(store.products.isEmpty)
+            }
+        }
+        .onAppear {
+            if productID == 0 { productID = store.products.first?.id ?? 0 }
+            if locationID == 0 { locationID = store.stockLocations.first?.id ?? 0 }
+        }
+        .alert("Enregistrement impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let raw = price.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let amount = Decimal(string: raw), amount >= 0 else {
+            error = "Saisissez un prix valide et positif."
+            return
+        }
+        let cents = NSDecimalNumber(decimal: amount * 100).intValue
+        do {
+            try store.addStockUnit(productID: productID, sourceVehicleID: vehicleID == 0 ? nil : vehicleID,
+                                   condition: condition, salePriceCents: cents,
+                                   locationID: locationID == 0 ? nil : locationID)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
