@@ -20,6 +20,8 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Médias : import de photos depuis la photothèque et de documents image/PDF vers le stockage local, empreinte SHA-256 et liens SQLite aux véhicules.
 - [x] Tableau de bord et statistiques de base calculés depuis SQLite : véhicules, stock disponible, commandes, épaves ouvertes, encaissements, soldes, valeur de vente du stock et coût d'acquisition des véhicules.
 - [x] Verrouillage facultatif de l'interface par Face ID/Touch ID avec verrouillage au retour d'arrière-plan ; le verrouillage ne chiffre pas la base SQLite.
+- [x] Recherche transversale SQLite sur véhicules, références, unités de stock, clients, fournisseurs et commandes.
+- [x] Génération d'un QR code par exemplaire physique contenant seulement son identifiant opaque.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
@@ -30,7 +32,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
 - [ ] Expéditions avec suivi, échanges et garanties.
 - [ ] Attachements de médias à tous les types d'entités, aperçu, suppression sécurisée et inclusion dans l'archive de sauvegarde.
-- [ ] Recherche transversale et QR codes à identifiant opaque.
+- [ ] Lecture/scannage des QR codes et actions contextuelles depuis le résultat scanné.
 - [ ] Statistiques détaillées par période, marge réelle, retours, catégories, fournisseurs et exports de rapports.
 - [ ] Chiffrement de la base locale et gestion des clés si le niveau de sécurité du dossier l'exige.
 - [ ] Export JSON/CSV, sauvegarde ZIP complète des données et médias, restauration contrôlée, reset protégé.
