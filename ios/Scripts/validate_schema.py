@@ -169,5 +169,17 @@ supplier_unit_id = connection.execute(
 assert connection.execute(
     "SELECT source_supplier_order_item_id FROM part_units WHERE id=?", (supplier_unit_id,)
 ).fetchone()[0] == supplier_item_id
+connection.execute(
+    "INSERT INTO media(storage_path,mime_type,file_size,checksum) VALUES (?,?,?,?)",
+    ("Media/test-photo.jpg", "image/jpeg", 1234, "a" * 64),
+)
+media_id = connection.execute("SELECT id FROM media WHERE storage_path=?", ("Media/test-photo.jpg",)).fetchone()[0]
+connection.execute(
+    "INSERT INTO media_links(media_id,entity_type,entity_id,purpose) VALUES (?,?,?,?)",
+    (media_id, "vehicle", vehicle_id, "Photo"),
+)
+assert connection.execute(
+    "SELECT COUNT(*) FROM media_links WHERE entity_type='vehicle' AND entity_id=?", (vehicle_id,)
+).fetchone()[0] == 1
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds and supplier provenance; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds, supplier provenance and media links; foreign keys OK.")
