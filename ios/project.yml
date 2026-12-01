@@ -11,6 +11,7 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: "Magasin Pièces Auto"
+    INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID permet de verrouiller l'accès à vos données locales."
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
 targets:
   MagasinPiecesAuto:
