@@ -307,15 +307,19 @@ struct InventoryView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.products) { product in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(product.name).font(.headline)
-                            Text([product.brand, product.reference].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                            if !product.category.isEmpty {
-                                Text(product.category).font(.caption2).foregroundStyle(.tertiary)
+                        NavigationLink {
+                            ProductDetailView(product: product)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(product.name).font(.headline)
+                                Text([product.brand, product.reference].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if !product.category.isEmpty {
+                                    Text(product.category).font(.caption2).foregroundStyle(.tertiary)
+                                }
                             }
+                            .padding(.vertical, 3)
                         }
-                        .padding(.vertical, 3)
                     }
                 }
             }
@@ -1599,5 +1603,133 @@ private struct SearchResultDetailView: View {
         }
         .navigationTitle(result.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+private struct ProductDetailView: View {
+    @EnvironmentObject private var store: AppStore
+    let product: ProductRecord
+    @State private var compatibilities: [CompatibilityRecord] = []
+    @State private var showingForm = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section("Référence catalogue") {
+                LabeledContent("Désignation", value: product.name)
+                if !product.category.isEmpty { LabeledContent("Catégorie", value: product.category) }
+                if !product.brand.isEmpty { LabeledContent("Marque", value: product.brand) }
+                if !product.reference.isEmpty { LabeledContent("Référence", value: product.reference) }
+                if !product.description.isEmpty { Text(product.description) }
+            }
+            Section("Compatibilités véhicules") {
+                if compatibilities.isEmpty {
+                    Text("Aucune compatibilité enregistrée.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(compatibilities) { compatibility in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(compatibility.makeName) \(compatibility.modelName) · \(compatibility.generationName)")
+                                .font(.headline)
+                            let years = [compatibility.yearFrom.map(String.init), compatibility.yearTo.map(String.init)]
+                                .compactMap { $0 }
+                            if !years.isEmpty { Text("Années : \(years.joined(separator: "–"))").font(.caption) }
+                            let engine = [compatibility.fuel, compatibility.engineCode, compatibility.displacement]
+                                .filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !engine.isEmpty { Text(engine).font(.caption).foregroundStyle(.secondary) }
+                            if !compatibility.notes.isEmpty { Text(compatibility.notes).font(.caption2) }
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+        }
+        .navigationTitle(product.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingForm = true } label: { Label("Ajouter", systemImage: "plus") }
+            }
+        }
+        .sheet(isPresented: $showingForm, onDismiss: { reload() }) {
+            NavigationStack { CompatibilityFormView(productID: product.id) }
+        }
+        .onAppear { reload() }
+        .alert("Compatibilités indisponibles", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func reload() {
+        do { compatibilities = try store.productCompatibilities(productID: product.id) }
+        catch { error = error.localizedDescription }
+    }
+}
+
+private struct CompatibilityFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let productID: Int
+    @State private var make = ""
+    @State private var model = ""
+    @State private var generation = ""
+    @State private var yearFrom = ""
+    @State private var yearTo = ""
+    @State private var fuel = ""
+    @State private var engineCode = ""
+    @State private var displacement = ""
+    @State private var notes = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Véhicule compatible") {
+                TextField("Marque *", text: $make)
+                TextField("Modèle *", text: $model)
+                TextField("Génération / phase *", text: $generation)
+                TextField("Année début", text: $yearFrom).keyboardType(.numberPad)
+                TextField("Année fin", text: $yearTo).keyboardType(.numberPad)
+            }
+            Section("Motorisation (facultatif)") {
+                TextField("Carburant", text: $fuel)
+                TextField("Code moteur", text: $engineCode)
+                TextField("Cylindrée", text: $displacement)
+            }
+            Section("Notes") { TextField("Précisions", text: $notes, axis: .vertical) }
+        }
+        .navigationTitle("Nouvelle compatibilité")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Enregistrer") { save() }
+                    .disabled(make.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              generation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .alert("Compatibilité invalide", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let from = Int(yearFrom)
+        let to = Int(yearTo)
+        if (!yearFrom.isEmpty && from == nil) || (!yearTo.isEmpty && to == nil) {
+            error = "Les années doivent être des nombres entiers."
+            return
+        }
+        if let from, let to, to < from {
+            error = "L'année de fin doit être supérieure ou égale à l'année de début."
+            return
+        }
+        do {
+            try store.addCompatibility(productID: productID, makeName: make, modelName: model,
+                                        generationName: generation, yearFrom: from, yearTo: to,
+                                        fuel: fuel, engineCode: engineCode,
+                                        displacement: displacement, notes: notes)
+            dismiss()
+        } catch { error = error.localizedDescription }
     }
 }
