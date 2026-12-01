@@ -44,6 +44,32 @@ struct VehiclePurchaseRecord: Identifiable {
     let totalCostCents: Int
 }
 
+struct ProductRecord: Identifiable {
+    let id: Int
+    let name: String
+    let category: String
+    let brand: String
+    let reference: String
+    let description: String
+}
+
+struct StockLocationRecord: Identifiable {
+    let id: Int
+    let code: String
+    let name: String
+}
+
+struct StockUnitRecord: Identifiable {
+    let id: Int
+    let publicID: String
+    let productName: String
+    let sourceVehicleLabel: String
+    let condition: String
+    let salePriceCents: Int
+    let status: String
+    let locationLabel: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -82,6 +108,7 @@ final class SQLiteStore {
         try execute("PRAGMA foreign_keys = ON;")
         try execute("PRAGMA journal_mode = WAL;")
         try installSchemaIfNeeded()
+        try ensureSupplierProvenanceColumn()
     }
 
     deinit {
@@ -103,6 +130,23 @@ final class SQLiteStore {
         }
         let sql = try String(contentsOf: schemaURL, encoding: .utf8)
         try execute(sql)
+    }
+
+
+    private func ensureSupplierProvenanceColumn() throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "PRAGMA table_info(part_units);", -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        var exists = false
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if columnText(statement, 1) == "source_supplier_order_item_id" { exists = true }
+        }
+        sqlite3_finalize(statement)
+        if !exists {
+            try execute("ALTER TABLE part_units ADD COLUMN source_supplier_order_item_id INTEGER REFERENCES supplier_order_items(id);")
+        }
     }
 
     private func execute(_ sql: String) throws {
@@ -294,6 +338,132 @@ final class SQLiteStore {
                 INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
                 VALUES ('create','vehicle_purchase',CAST(last_insert_rowid() AS TEXT),?);
                 """, values: [.text(auditJSON(["vehicle_id": vehicleID, "total_cost_cents": purchasePriceCents + transportCostCents + otherCostsCents]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+
+    func fetchProducts() throws -> [ProductRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT p.id,p.name,COALESCE(c.name,''),COALESCE(p.brand,''),COALESCE(p.reference,''),COALESCE(p.description,'')
+        FROM part_products p LEFT JOIN categories c ON c.id=p.category_id
+        ORDER BY p.name COLLATE NOCASE;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [ProductRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(ProductRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                      name: columnText(statement, 1), category: columnText(statement, 2),
+                                      brand: columnText(statement, 3), reference: columnText(statement, 4),
+                                      description: columnText(statement, 5)))
+        }
+        return rows
+    }
+
+    func insertProduct(name: String, category: String, brand: String,
+                       reference: String, description: String) throws {
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let categoryValue = category.trimmingCharacters(in: .whitespacesAndNewlines)
+            var categoryID: Int?
+            if !categoryValue.isEmpty {
+                try run("INSERT OR IGNORE INTO categories(name) VALUES (?);", values: [.text(categoryValue)])
+                categoryID = try scalarID("SELECT id FROM categories WHERE name=?;", value: categoryValue)
+            }
+            try run("""
+                INSERT INTO part_products(name,category_id,brand,reference,description)
+                VALUES (?,?,?,?,?);
+                """, values: [.text(name), categoryID.map(SQLValue.integer) ?? .null,
+                               optional(brand), optional(reference), optional(description)])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','part_product',CAST(last_insert_rowid() AS TEXT),?);
+                """, values: [.text(auditJSON(["name": name, "category": categoryValue]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    func fetchStockLocations() throws -> [StockLocationRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        var statement: OpaquePointer?
+        let sql = "SELECT id,code,name FROM stock_locations ORDER BY code COLLATE NOCASE;"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [StockLocationRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(StockLocationRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                            code: columnText(statement, 1), name: columnText(statement, 2)))
+        }
+        return rows
+    }
+
+    func fetchStockUnits() throws -> [StockUnitRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT u.id,u.public_id,p.name,TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
+               COALESCE(u.condition,''),u.sale_price_cents,u.status,
+               COALESCE(l.code || ' · ' || l.name,'Non rangé')
+        FROM part_units u
+        JOIN part_products p ON p.id=u.product_id
+        LEFT JOIN vehicles v ON v.id=u.source_vehicle_id
+        LEFT JOIN vehicle_makes mk ON mk.id=v.make_id
+        LEFT JOIN vehicle_models md ON md.id=v.model_id
+        LEFT JOIN stock_locations l ON l.id=u.location_id
+        ORDER BY u.created_at DESC,u.id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [StockUnitRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(StockUnitRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                        publicID: columnText(statement, 1), productName: columnText(statement, 2),
+                                        sourceVehicleLabel: columnText(statement, 3), condition: columnText(statement, 4),
+                                        salePriceCents: Int(sqlite3_column_int64(statement, 5)),
+                                        status: columnText(statement, 6), locationLabel: columnText(statement, 7)))
+        }
+        return rows
+    }
+
+    func insertStockUnit(productID: Int, sourceVehicleID: Int?, sourceSupplierOrderItemID: Int?,
+                         condition: String, salePriceCents: Int, locationID: Int?) throws {
+        guard salePriceCents >= 0 else { throw StoreError.execute("Le prix ne peut pas être négatif.") }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            try run("""
+                INSERT INTO part_units(public_id,product_id,source_vehicle_id,source_supplier_order_item_id,
+                                       condition,sale_price_cents,status,location_id)
+                VALUES (?,?,?,?,?,?,'disponible',?);
+                """, values: [.text(UUID().uuidString), .integer(productID),
+                               sourceVehicleID.map(SQLValue.integer) ?? .null,
+                               sourceSupplierOrderItemID.map(SQLValue.integer) ?? .null,
+                               optional(condition), .integer(salePriceCents),
+                               locationID.map(SQLValue.integer) ?? .null])
+            if let locationID {
+                try run("""
+                    INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
+                    VALUES (last_insert_rowid(),NULL,?,'entree','Création de l’unité de stock');
+                    """, values: [.integer(locationID)])
+            }
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','part_unit',CAST(last_insert_rowid() AS TEXT),?);
+                """, values: [.text(auditJSON(["product_id": productID, "sale_price_cents": salePriceCents]))])
             try execute("COMMIT;")
         } catch {
             try? execute("ROLLBACK;")
