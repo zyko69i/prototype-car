@@ -274,9 +274,11 @@ struct HomeView: View {
                             .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                     }
 
-                    HStack(spacing: 12) {
-                        MetricCard(title: "Véhicules", value: "\(store.vehicles.count)", symbol: "car")
-                        MetricCard(title: "Mode", value: "Local", symbol: "iphone")
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        MetricCard(title: "Véhicules", value: "\(store.metrics.vehicleCount)", symbol: "car")
+                        MetricCard(title: "Pièces disponibles", value: "\(store.metrics.availableStockCount)", symbol: "shippingbox")
+                        MetricCard(title: "Commandes", value: "\(store.metrics.orderCount)", symbol: "cart")
+                        MetricCard(title: "À encaisser", value: VehiclePurchasesView.euros(store.metrics.outstandingCents), symbol: "wallet.bifold")
                     }
 
                     Text("Rubriques principales")
@@ -372,6 +374,8 @@ struct ModuleView: View {
                 InventoryView()
             } else if module.id == "dismantling" {
                 DismantlingView()
+            } else if module.id == "stats" {
+                StatisticsView()
             } else {
                 List {
                     ForEach(module.items, id: \.self) { item in
@@ -400,5 +404,40 @@ struct ModulePlaceholderView: View {
         )
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+struct StatisticsView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section("Activité") {
+                LabeledContent("Véhicules", value: String(store.metrics.vehicleCount))
+                LabeledContent("Pièces disponibles", value: String(store.metrics.availableStockCount))
+                LabeledContent("Commandes clients", value: String(store.metrics.orderCount))
+                LabeledContent("Dossiers d'épave ouverts", value: String(store.metrics.openWreckCount))
+            }
+            Section("Finances") {
+                LabeledContent("Encaissements validés", value: VehiclePurchasesView.euros(store.metrics.collectedCents))
+                LabeledContent("Reste à encaisser", value: VehiclePurchasesView.euros(store.metrics.outstandingCents))
+                LabeledContent("Valeur de vente du stock disponible/réservé", value: VehiclePurchasesView.euros(store.metrics.stockValueCents))
+                LabeledContent("Coût d'acquisition des véhicules", value: VehiclePurchasesView.euros(store.metrics.vehicleAcquisitionCostCents))
+            }
+            Section {
+                Text("Ces indicateurs sont calculés depuis SQLite locale. Ils ne remplacent pas un bilan comptable et ne comprennent pas encore les frais, remboursements et marges détaillées.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Statistiques")
+        .onAppear {
+            do { try store.reloadDashboardMetrics() }
+            catch { error = error.localizedDescription }
+        }
+        .alert("Calcul impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
     }
 }
