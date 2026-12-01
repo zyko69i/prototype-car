@@ -655,7 +655,7 @@ private struct WreckDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingOperationForm) {
+        .sheet(isPresented: $showingOperationForm, onDismiss: { reload() }) {
             NavigationStack { DismantlingOperationFormView(wreckID: wreck.id) }
         }
         .confirmationDialog("Clôturer ce démontage ?", isPresented: $confirmingClose, titleVisibility: .visible) {
