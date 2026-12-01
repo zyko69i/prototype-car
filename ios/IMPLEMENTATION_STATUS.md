@@ -18,6 +18,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Livraison au comptoir après encaissement complet, sortie du stock et historique de livraison.
 - [x] Retours : motif, état au retour, décision de remise en stock ou rebut et remboursement contrôlé par rapport aux encaissements.
 - [x] Médias : import de photos depuis la photothèque et de documents image/PDF vers le stockage local, empreinte SHA-256 et liens SQLite aux véhicules.
+- [x] Tableau de bord et statistiques de base calculés depuis SQLite : véhicules, stock disponible, commandes, épaves ouvertes, encaissements, soldes, valeur de vente du stock et coût d'acquisition des véhicules.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
@@ -29,7 +30,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Expéditions avec suivi, échanges et garanties.
 - [ ] Attachements de médias à tous les types d'entités, aperçu, suppression sécurisée et inclusion dans l'archive de sauvegarde.
 - [ ] Recherche transversale et QR codes à identifiant opaque.
-- [ ] Tableau de bord et statistiques calculés depuis les données réelles.
+- [ ] Statistiques détaillées par période, marge réelle, retours, catégories, fournisseurs et exports de rapports.
 - [ ] Verrouillage local et biométrie facultative.
 - [ ] Export JSON/CSV, sauvegarde ZIP complète des données et médias, restauration contrôlée, reset protégé.
 - [ ] Migrations versionnées et tests d'intégration/acceptation sur l'ensemble des flux.
