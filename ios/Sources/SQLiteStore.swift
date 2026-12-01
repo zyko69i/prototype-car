@@ -190,7 +190,9 @@ final class SQLiteStore {
             let position = Int32(index + 1)
             switch value {
             case .text(let string):
-                sqlite3_bind_text(statement, position, string, -1, transient)
+                string.withCString { pointer in
+                    sqlite3_bind_text(statement, position, pointer, -1, transient)
+                }
             case .integer(let number):
                 sqlite3_bind_int64(statement, position, sqlite3_int64(number))
             case .null:
