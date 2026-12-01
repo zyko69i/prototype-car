@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import UIKit
 
 struct SuppliersView: View {
     @EnvironmentObject private var store: AppStore
@@ -1335,6 +1338,111 @@ private struct ReturnFormView: View {
             try store.recordReturn(orderID: order.id, reason: reason, condition: condition,
                                    decision: decision, refundCents: refundCents)
             dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+
+struct MediaAttachmentsView: View {
+    @EnvironmentObject private var store: AppStore
+    let entityType: String
+    let entityID: Int
+    @State private var attachments: [MediaAttachmentRecord] = []
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showingFileImporter = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section("Ajouter un fichier") {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label("Importer une photo", systemImage: "photo")
+                }
+                Button {
+                    showingFileImporter = true
+                } label: {
+                    Label("Importer un document", systemImage: "doc")
+                }
+            }
+            Section("Fichiers attachés") {
+                if attachments.isEmpty {
+                    Text("Aucune photo ni document enregistré.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(attachments) { attachment in
+                        HStack(spacing: 12) {
+                            Image(systemName: attachment.mimeType.hasPrefix("image/") ? "photo" : "doc.text")
+                                .font(.title2).foregroundStyle(.tint)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(URL(fileURLWithPath: attachment.storagePath).lastPathComponent)
+                                    .font(.subheadline.weight(.medium))
+                                Text("\(attachment.mimeType) · \(max(1, attachment.fileSize / 1024)) Ko")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if !attachment.purpose.isEmpty {
+                                    Text(attachment.purpose).font(.caption2).foregroundStyle(.tertiary)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+            Section {
+                Text("Les fichiers sont conservés dans le stockage local de l'application. Leur empreinte SHA-256 et leur lien métier sont enregistrés dans SQLite.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Photos et documents")
+        .onAppear { reload() }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            Task { await importPhoto(item) }
+        }
+        .fileImporter(isPresented: $showingFileImporter,
+                      allowedContentTypes: [.image, .pdf],
+                      allowsMultipleSelection: true,
+                      onCompletion: importDocuments)
+        .alert("Import impossible", isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func reload() {
+        do { attachments = try store.mediaAttachments(entityType: entityType, entityID: entityID) }
+        catch { error = error.localizedDescription }
+    }
+
+    @MainActor
+    private func importPhoto(_ item: PhotosPickerItem) async {
+        do {
+            guard let source = try await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: source),
+                  let jpeg = image.jpegData(compressionQuality: 0.9) else {
+                throw StoreError.execute("La photo sélectionnée ne peut pas être lue.")
+            }
+            try store.addMedia(data: jpeg, mimeType: "image/jpeg", fileExtension: "jpg",
+                               entityType: entityType, entityID: entityID, purpose: "Photo")
+            selectedPhoto = nil
+            reload()
+        } catch { error = error.localizedDescription }
+    }
+
+    private func importDocuments(_ result: Result<[URL], Error>) {
+        do {
+            for url in try result.get() {
+                let hasAccess = url.startAccessingSecurityScopedResource()
+                defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                let fileExtension = url.pathExtension.isEmpty ? "bin" : url.pathExtension
+                let mimeType = UTType(filenameExtension: fileExtension)?.preferredMIMEType ?? "application/octet-stream"
+                try store.addMedia(data: data, mimeType: mimeType, fileExtension: fileExtension,
+                                   entityType: entityType, entityID: entityID, purpose: "Document")
+            }
+            reload()
         } catch { error = error.localizedDescription }
     }
 }
