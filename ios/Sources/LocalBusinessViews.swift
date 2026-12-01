@@ -638,7 +638,7 @@ private struct WreckDetailView: View {
                     }
                 }
             }
-            if wreck.status != "termine" {
+            if currentStatus != "termine" {
                 Section {
                     Button("Clôturer le démontage", role: .destructive) {
                         confirmingClose = true
@@ -649,7 +649,7 @@ private struct WreckDetailView: View {
         .navigationTitle("Dossier d'épave")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if wreck.status != "termine" {
+            if currentStatus != "termine" {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingOperationForm = true } label: { Image(systemName: "plus") }
                 }
