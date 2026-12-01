@@ -86,6 +86,18 @@ struct DismantlingOperationRecord: Identifiable {
     let performedAt: String
 }
 
+struct SalesOrderRecord: Identifiable {
+    let id: Int
+    let orderNumber: String
+    let customerName: String
+    let orderDate: String
+    let status: String
+    let totalAmountCents: Int
+    let paidAmountCents: Int
+    let balanceCents: Int
+    let itemDescription: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -490,6 +502,90 @@ final class SQLiteStore {
         }
     }
 
+
+
+    func fetchSalesOrders() throws -> [SalesOrderRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT o.id,o.order_number,COALESCE(c.name,''),o.order_date,o.status,o.total_amount_cents,
+               COALESCE((SELECT SUM(amount_cents) FROM payments p WHERE p.order_id=o.id AND p.status='valide'),0),
+               COALESCE((SELECT GROUP_CONCAT(description, ', ') FROM order_items i WHERE i.order_id=o.id),'')
+        FROM orders o LEFT JOIN customers c ON c.id=o.customer_id
+        ORDER BY o.order_date DESC,o.id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        var rows: [SalesOrderRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let total = Int(sqlite3_column_int64(statement, 5))
+            let paid = Int(sqlite3_column_int64(statement, 6))
+            rows.append(SalesOrderRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                         orderNumber: columnText(statement, 1),
+                                         customerName: columnText(statement, 2),
+                                         orderDate: columnText(statement, 3),
+                                         status: columnText(statement, 4),
+                                         totalAmountCents: total, paidAmountCents: paid,
+                                         balanceCents: max(0, total - paid),
+                                         itemDescription: columnText(statement, 7)))
+        }
+        return rows
+    }
+
+    func insertSalesOrder(customerID: Int, stockUnitID: Int,
+                          discountCents: Int, notes: String) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let unitStatus = try scalarText("SELECT status FROM part_units WHERE id=?;", values: [.integer(stockUnitID)])
+            guard unitStatus == "disponible" else {
+                throw StoreError.execute("Cette pièce n'est plus disponible. Actualisez le stock.")
+            }
+            let unitPrice = try scalarID("SELECT sale_price_cents FROM part_units WHERE id=?;", values: [.integer(stockUnitID)])
+            guard discountCents >= 0, discountCents <= unitPrice else {
+                throw StoreError.execute("La remise doit être comprise entre zéro et le prix de la pièce.")
+            }
+            let productName = try scalarText("""
+                SELECT p.name FROM part_units u JOIN part_products p ON p.id=u.product_id WHERE u.id=?;
+                """, values: [.integer(stockUnitID)])
+            let locationID = try scalarID("SELECT COALESCE(location_id,0) FROM part_units WHERE id=?;", values: [.integer(stockUnitID)])
+            let total = unitPrice - discountCents
+            let orderNumber = "VTE-" + String(UUID().uuidString.prefix(8)).uppercased()
+            try run("""
+                INSERT INTO orders(order_number,customer_id,status,total_amount_cents,notes)
+                VALUES (?,?, 'a_preparer', ?,?);
+                """, values: [.text(orderNumber), .integer(customerID), .integer(total), optional(notes)])
+            let orderID = Int(sqlite3_last_insert_rowid(db))
+            try run("""
+                INSERT INTO order_items(order_id,part_unit_id,description,quantity,unit_price_cents,discount_cents)
+                VALUES (?,?,?,1,?,?);
+                """, values: [.integer(orderID), .integer(stockUnitID), .text(productName),
+                               .integer(unitPrice), .integer(discountCents)])
+            try run("UPDATE part_units SET status='reserve' WHERE id=? AND status='disponible';",
+                    values: [.integer(stockUnitID)])
+            guard sqlite3_changes(db) == 1 else {
+                throw StoreError.execute("La pièce vient d'être réservée par une autre opération.")
+            }
+            let movementLocation = locationID == 0 ? SQLValue.null : SQLValue.integer(locationID)
+            try run("""
+                INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
+                VALUES (?,?,?,'reservation',?);
+                """, values: [.integer(stockUnitID), movementLocation, movementLocation,
+                               .text("Réservation pour la commande \(orderNumber)")])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('create','order',?,?);
+                """, values: [.text(String(orderID)),
+                               .text(auditJSON(["order_number": orderNumber, "stock_unit_id": stockUnitID,
+                                                "total_amount_cents": total]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
 
     func fetchWrecks() throws -> [WreckRecord] {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
