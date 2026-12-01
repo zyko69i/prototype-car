@@ -1,5 +1,6 @@
 import SwiftUI
 import LocalAuthentication
+import UniformTypeIdentifiers
 
 @main
 struct MagasinPiecesAutoApp: App {
