@@ -215,6 +215,86 @@ final class SQLiteStore {
         try ensureSupplierProvenanceColumn()
     }
 
+
+    func snapshotData() throws -> Data {
+        guard let source = connection else { throw StoreError.open("connexion fermée") }
+        let destinationURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("magasin-backup-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: destinationURL) }
+        var destination: OpaquePointer?
+        guard sqlite3_open(destinationURL.path, &destination) == SQLITE_OK, let destination else {
+            throw StoreError.open("création de la copie SQLite impossible")
+        }
+        let backup = sqlite3_backup_init(destination, "main", source, "main")
+        guard let backup else {
+            let message = String(cString: sqlite3_errmsg(destination))
+            sqlite3_close(destination)
+            throw StoreError.execute("Initialisation de la sauvegarde SQLite : \(message)")
+        }
+        let stepResult = sqlite3_backup_step(backup, -1)
+        let finishResult = sqlite3_backup_finish(backup)
+        let closeResult = sqlite3_close(destination)
+        guard stepResult == SQLITE_DONE, finishResult == SQLITE_OK, closeResult == SQLITE_OK else {
+            throw StoreError.execute("La copie SQLite n'a pas pu être finalisée.")
+        }
+        return try Data(contentsOf: destinationURL)
+    }
+
+    func restoreSnapshot(_ data: Data) throws {
+        guard let destination = connection else { throw StoreError.open("connexion fermée") }
+        let sourceURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("magasin-restore-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+        try data.write(to: sourceURL, options: .atomic)
+        var source: OpaquePointer?
+        guard sqlite3_open_v2(sourceURL.path, &source, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+              let source else {
+            throw StoreError.open("La base contenue dans la sauvegarde ne peut pas être ouverte.")
+        }
+        defer { sqlite3_close(source) }
+        try Self.validateDatabase(source)
+        let backup = sqlite3_backup_init(destination, "main", source, "main")
+        guard let backup else {
+            throw StoreError.execute("Initialisation de la restauration SQLite impossible.")
+        }
+        let stepResult = sqlite3_backup_step(backup, -1)
+        let finishResult = sqlite3_backup_finish(backup)
+        guard stepResult == SQLITE_DONE, finishResult == SQLITE_OK else {
+            throw StoreError.execute("La restauration SQLite n'a pas pu être finalisée.")
+        }
+        try execute("PRAGMA foreign_keys = ON;")
+        try ensureSupplierProvenanceColumn()
+    }
+
+    private static func validateDatabase(_ db: OpaquePointer) throws {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "PRAGMA integrity_check;", -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement("Contrôle d'intégrité SQLite impossible.")
+        }
+        let integrityOK = sqlite3_step(statement) == SQLITE_ROW && String(cString: sqlite3_column_text(statement, 0)) == "ok"
+        sqlite3_finalize(statement)
+        guard integrityOK else { throw StoreError.execute("La base de sauvegarde est corrompue.") }
+
+        guard sqlite3_prepare_v2(db, "PRAGMA foreign_key_check;", -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement("Contrôle des relations SQLite impossible.")
+        }
+        let hasForeignKeyError = sqlite3_step(statement) == SQLITE_ROW
+        sqlite3_finalize(statement)
+        guard !hasForeignKeyError else { throw StoreError.execute("La sauvegarde contient des relations invalides.") }
+
+        let required = ["vehicles", "part_products", "part_units", "orders", "payments", "suppliers", "customers"]
+        for table in required {
+            var check: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;", -1, &check, nil) == SQLITE_OK else {
+                throw StoreError.statement("Vérification du schéma de sauvegarde impossible.")
+            }
+            sqlite3_bind_text(check, 1, table, -1, SQLITE_TRANSIENT)
+            let exists = sqlite3_step(check) == SQLITE_ROW
+            sqlite3_finalize(check)
+            guard exists else { throw StoreError.execute("La sauvegarde ne contient pas la table obligatoire \(table).") }
+        }
+    }
+
     deinit {
         sqlite3_close(connection)
     }
