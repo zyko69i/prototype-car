@@ -72,6 +72,19 @@ final class AppStore: ObservableObject {
         try database.search(query)
     }
 
+    func productCompatibilities(productID: Int) throws -> [CompatibilityRecord] {
+        try database.fetchCompatibilities(productID: productID)
+    }
+
+    func addCompatibility(productID: Int, makeName: String, modelName: String,
+                          generationName: String, yearFrom: Int?, yearTo: Int?,
+                          fuel: String, engineCode: String, displacement: String, notes: String) throws {
+        try database.insertCompatibility(productID: productID, makeName: makeName,
+                                         modelName: modelName, generationName: generationName,
+                                         yearFrom: yearFrom, yearTo: yearTo, fuel: fuel,
+                                         engineCode: engineCode, displacement: displacement, notes: notes)
+    }
+
     var canUseBiometrics: Bool {
         let context = LAContext()
         var error: NSError?
