@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 struct SuppliersView: View {
     @EnvironmentObject private var store: AppStore
@@ -1468,6 +1470,18 @@ private struct StockUnitDetailView: View {
                 }
                 LabeledContent("Identifiant", value: unit.publicID)
             }
+            Section("Code QR") {
+                if let qrImage = StockUnitQRCode.make(for: unit.publicID) {
+                    Image(uiImage: qrImage)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 180, height: 180)
+                        .frame(maxWidth: .infinity)
+                }
+                Text("Le QR code contient uniquement l'identifiant opaque de cet exemplaire.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Photos et documents") {
                 NavigationLink {
                     MediaAttachmentsView(entityType: "part_unit", entityID: unit.id)
@@ -1478,5 +1492,18 @@ private struct StockUnitDetailView: View {
         }
         .navigationTitle(unit.productName)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+private enum StockUnitQRCode {
+    static func make(for identifier: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(identifier.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else {
+            return nil
+        }
+        return UIImage(ciImage: output)
     }
 }
