@@ -489,3 +489,233 @@ private struct StockUnitFormView: View {
         } catch { error = error.localizedDescription }
     }
 }
+
+
+struct DismantlingView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var showingWreckForm = false
+    @State private var loadError: String?
+
+    private var vehiclesWithoutWreck: [Vehicle] {
+        store.vehicles.filter { vehicle in
+            !store.wrecks.contains(where: { $0.vehicleID == vehicle.id })
+        }
+    }
+
+    var body: some View {
+        Group {
+            if store.wrecks.isEmpty {
+                ContentUnavailableView("Aucun dossier d'épave", systemImage: "wrench.and.screwdriver",
+                                       description: Text("Ouvrez un dossier depuis un véhicule à démonter."))
+            } else {
+                List(store.wrecks) { wreck in
+                    NavigationLink {
+                        WreckDetailView(wreck: wreck)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(wreck.vehicleLabel).font(.headline)
+                                Spacer()
+                                Text(wreck.status.replacingOccurrences(of: "_", with: " "))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(wreck.status == "termine" ? .green : .secondary)
+                            }
+                            Text("Ouvert le \(wreck.openedAt)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !wreck.notes.isEmpty {
+                                Text(wreck.notes).font(.caption).foregroundStyle(.tertiary).lineLimit(2)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .listStyle(.insetGrouped)
+            }
+        }
+        .navigationTitle("Épaves & démontage")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingWreckForm = true } label: { Label("Ouvrir", systemImage: "plus") }
+                    .disabled(vehiclesWithoutWreck.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showingWreckForm) {
+            NavigationStack { WreckFormView(vehicles: vehiclesWithoutWreck) }
+        }
+        .onAppear {
+            do { try store.reloadDismantling() }
+            catch { loadError = error.localizedDescription }
+        }
+        .alert("Impossible de charger les dossiers", isPresented: Binding(
+            get: { loadError != nil }, set: { if !$0 { loadError = nil } }
+        )) {
+            Button("OK", role: .cancel) { loadError = nil }
+        } message: { Text(loadError ?? "") }
+    }
+}
+
+private struct WreckFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let vehicles: [Vehicle]
+    @State private var vehicleID = 0
+    @State private var notes = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Véhicule d'origine") {
+                Picker("Véhicule", selection: $vehicleID) {
+                    ForEach(vehicles) { vehicle in
+                        Text("\(vehicle.make) \(vehicle.model) · #\(vehicle.id)").tag(vehicle.id)
+                    }
+                }
+            }
+            Section("Dossier d'épave") {
+                TextField("Notes initiales", text: $notes, axis: .vertical)
+                Text("L'ouverture crée le dossier d'épave et fait passer le véhicule au statut « à démonter ».")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Nouveau dossier")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Ouvrir") { save() }.disabled(vehicles.isEmpty)
+            }
+        }
+        .onAppear { vehicleID = vehicles.first?.id ?? 0 }
+        .alert("Ouverture impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        do {
+            try store.addWreck(vehicleID: vehicleID, notes: notes)
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
+
+private struct WreckDetailView: View {
+    @EnvironmentObject private var store: AppStore
+    let wreck: WreckRecord
+    @State private var operations: [DismantlingOperationRecord] = []
+    @State private var showingOperationForm = false
+    @State private var confirmingClose = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section("Véhicule") {
+                LabeledContent("Véhicule", value: wreck.vehicleLabel)
+                LabeledContent("Statut", value: wreck.status.replacingOccurrences(of: "_", with: " "))
+                LabeledContent("Ouverture", value: wreck.openedAt)
+                if !wreck.notes.isEmpty { Text(wreck.notes) }
+            }
+            Section("Opérations de démontage") {
+                if operations.isEmpty {
+                    Text("Aucune opération enregistrée.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(operations) { operation in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(operation.operationType).font(.headline)
+                            if !operation.description.isEmpty { Text(operation.description).font(.subheadline) }
+                            Text(operation.performedAt).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+                if wreck.status != "termine" {
+                    Button { showingOperationForm = true } label: {
+                        Label("Ajouter une opération", systemImage: "plus")
+                    }
+                }
+            }
+            if wreck.status != "termine" {
+                Section {
+                    Button("Clôturer le démontage", role: .destructive) {
+                        confirmingClose = true
+                    }
+                }
+            }
+        }
+        .navigationTitle("Dossier d'épave")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if wreck.status != "termine" {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingOperationForm = true } label: { Image(systemName: "plus") }
+                }
+            }
+        }
+        .sheet(isPresented: $showingOperationForm) {
+            NavigationStack { DismantlingOperationFormView(wreckID: wreck.id) }
+        }
+        .confirmationDialog("Clôturer ce démontage ?", isPresented: $confirmingClose, titleVisibility: .visible) {
+            Button("Clôturer et marquer le véhicule démonté", role: .destructive) { close() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Le véhicule passera au statut « démonté ». Cette action sera inscrite dans l'historique.")
+        }
+        .alert("Opération impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+        .onAppear { reload() }
+        .onChange(of: store.wrecks) { _, _ in reload() }
+    }
+
+    private func reload() {
+        do { operations = try store.databaseOperations(wreckID: wreck.id) }
+        catch { error = error.localizedDescription }
+    }
+
+    private func close() {
+        do { try store.closeWreck(wreckID: wreck.id) }
+        catch { error = error.localizedDescription }
+    }
+}
+
+private struct DismantlingOperationFormView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let wreckID: Int
+    @State private var operationType = "Démontage"
+    @State private var details = ""
+    @State private var date = Date()
+    @State private var error: String?
+
+    private let operationTypes = ["Démontage", "Contrôle", "Dépollution", "Évacuation", "Autre"]
+
+    var body: some View {
+        Form {
+            Section("Opération") {
+                Picker("Type", selection: $operationType) {
+                    ForEach(operationTypes, id: \.self) { Text($0) }
+                }
+                DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                TextField("Description / pièces traitées", text: $details, axis: .vertical)
+            }
+        }
+        .navigationTitle("Nouvelle opération")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { save() } }
+        }
+        .alert("Enregistrement impossible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func save() {
+        let formatter = ISO8601DateFormatter()
+        do {
+            try store.addDismantlingOperation(wreckID: wreckID, operationType: operationType,
+                                              description: details, performedAt: formatter.string(from: date))
+            dismiss()
+        } catch { error = error.localizedDescription }
+    }
+}
