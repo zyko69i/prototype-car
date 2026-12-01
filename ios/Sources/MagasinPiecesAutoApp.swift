@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 
 @main
 struct MagasinPiecesAutoApp: App {
@@ -25,6 +26,8 @@ final class AppStore: ObservableObject {
     @Published private(set) var salesOrders: [SalesOrderRecord] = []
     @Published private(set) var supplierOrders: [SupplierOrderRecord] = []
     @Published private(set) var metrics: DashboardMetrics = .empty
+    @Published private(set) var isLockEnabled = UserDefaults.standard.bool(forKey: "appLockEnabled")
+    @Published private(set) var isLocked = UserDefaults.standard.bool(forKey: "appLockEnabled")
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -63,6 +66,42 @@ final class AppStore: ObservableObject {
 
     func reloadDashboardMetrics() throws {
         metrics = try database.fetchDashboardMetrics()
+    }
+
+    var canUseBiometrics: Bool {
+        let context = LAContext()
+        var error: NSError?
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+
+    func setLockEnabled(_ enabled: Bool) {
+        isLockEnabled = enabled && canUseBiometrics
+        UserDefaults.standard.set(isLockEnabled, forKey: "appLockEnabled")
+        if !isLockEnabled { isLocked = false }
+    }
+
+    func lockIfEnabled() {
+        if isLockEnabled { isLocked = true }
+    }
+
+    func unlock() async -> Bool {
+        guard isLockEnabled else {
+            isLocked = false
+            return true
+        }
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            return false
+        }
+        do {
+            let success = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                                                            localizedReason: "Déverrouiller Magasin Pièces Auto")
+            if success { isLocked = false }
+            return success
+        } catch {
+            return false
+        }
     }
 
     func reloadBusinessRecords() throws {
@@ -245,80 +284,170 @@ final class AppStore: ObservableObject {
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedModule: Module?
 
     private let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("MAGASIN PIÈCES AUTO")
-                            .font(.caption.weight(.bold))
-                            .tracking(1.2)
-                            .foregroundStyle(.secondary)
-                        Text("Votre magasin,\nen un coup d’œil")
-                            .font(.largeTitle.bold())
-                        Text("Gestion locale sur iPhone · utilisable hors connexion")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let error = store.databaseError {
-                        Label("Base locale indisponible : \(error)", systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                    }
-
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        MetricCard(title: "Véhicules", value: "\(store.metrics.vehicleCount)", symbol: "car")
-                        MetricCard(title: "Pièces disponibles", value: "\(store.metrics.availableStockCount)", symbol: "shippingbox")
-                        MetricCard(title: "Commandes", value: "\(store.metrics.orderCount)", symbol: "cart")
-                        MetricCard(title: "À encaisser", value: VehiclePurchasesView.euros(store.metrics.outstandingCents), symbol: "wallet.bifold")
-                    }
-
-                    Text("Rubriques principales")
-                        .font(.title2.bold())
-
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(Module.all) { module in
-                            Button {
-                                selectedModule = module
-                            } label: {
-                                VStack(alignment: .leading, spacing: 9) {
-                                    Image(systemName: module.symbol)
-                                        .font(.title2)
-                                        .foregroundStyle(.tint)
-                                    Text(module.title)
-                                        .font(.headline)
-                                        .foregroundStyle(.primary)
-                                    Text(module.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.leading)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-                                .padding(14)
-                                .background(.background, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(.quaternary))
+        Group {
+            if store.isLocked {
+                AppLockView()
+            } else {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("MAGASIN PIÈCES AUTO")
+                                    .font(.caption.weight(.bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(.secondary)
+                                Text("Votre magasin,\nen un coup d’œil")
+                                    .font(.largeTitle.bold())
+                                Text("Gestion locale sur iPhone · utilisable hors connexion")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.plain)
+
+                            if let error = store.databaseError {
+                                Label("Base locale indisponible : \(error)", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                                    .padding()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                            }
+
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                MetricCard(title: "Véhicules", value: "\(store.metrics.vehicleCount)", symbol: "car")
+                                MetricCard(title: "Pièces disponibles", value: "\(store.metrics.availableStockCount)", symbol: "shippingbox")
+                                MetricCard(title: "Commandes", value: "\(store.metrics.orderCount)", symbol: "cart")
+                                MetricCard(title: "À encaisser", value: VehiclePurchasesView.euros(store.metrics.outstandingCents), symbol: "wallet.bifold")
+                            }
+
+                            Text("Rubriques principales").font(.title2.bold())
+
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                ForEach(Module.all) { module in
+                                    Button { selectedModule = module } label: {
+                                        VStack(alignment: .leading, spacing: 9) {
+                                            Image(systemName: module.symbol)
+                                                .font(.title2).foregroundStyle(.tint)
+                                            Text(module.title).font(.headline).foregroundStyle(.primary)
+                                            Text(module.subtitle).font(.caption).foregroundStyle(.secondary)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                        .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+                                        .padding(14)
+                                        .background(.background, in: RoundedRectangle(cornerRadius: 16))
+                                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.quaternary))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding()
+                    }
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .navigationTitle("Accueil")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NavigationLink { SettingsView() } label: {
+                                Image(systemName: "gearshape")
+                            }
                         }
                     }
+                    .sheet(item: $selectedModule) { module in
+                        ModuleView(module: module)
+                    }
                 }
-                .padding()
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Accueil")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $selectedModule) { module in
-                ModuleView(module: module)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { store.lockIfEnabled() }
+        }
+    }
+}
+
+struct AppLockView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var failed = false
+    @State private var isUnlocking = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "lock.fill").font(.system(size: 42)).foregroundStyle(.tint)
+            Text("Application verrouillée").font(.title2.bold())
+            Text("Authentifiez-vous avec Face ID ou Touch ID pour accéder aux données locales.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button {
+                Task { await unlockNow() }
+            } label: {
+                Label(isUnlocking ? "Vérification…" : "Déverrouiller", systemImage: "faceid")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isUnlocking)
+        }
+        .padding(28)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .task { await unlockNow() }
+        .alert("Authentification impossible", isPresented: $failed) {
+            Button("Réessayer") { Task { await unlockNow() } }
+        } message: {
+            Text("Face ID ou Touch ID n'a pas validé l'accès. Vous pouvez réessayer.")
+        }
+    }
+
+    @MainActor
+    private func unlockNow() async {
+        guard !isUnlocking else { return }
+        isUnlocking = true
+        let success = await store.unlock()
+        isUnlocking = false
+        failed = !success
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Sécurité locale") {
+                Toggle("Verrouillage biométrique", isOn: Binding(
+                    get: { store.isLockEnabled },
+                    set: { enabled in
+                        if enabled && !store.canUseBiometrics {
+                            error = "Aucune biométrie n'est configurée sur cet iPhone."
+                        } else {
+                            store.setLockEnabled(enabled)
+                        }
+                    }
+                ))
+                if store.isLockEnabled {
+                    Button("Verrouiller maintenant", systemImage: "lock") {
+                        store.lockIfEnabled()
+                    }
+                }
+                Text("Le verrouillage biométrique protège l'accès à l'interface. Il ne chiffre pas à lui seul le fichier SQLite.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Stockage") {
+                LabeledContent("Mode", value: "Local uniquement")
+                Text("Aucun compte distant, serveur ou synchronisation cloud. Les sauvegardes exportables seront ajoutées dans cette rubrique.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Paramètres")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Sécurité indisponible", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
     }
 }
 
@@ -376,6 +505,8 @@ struct ModuleView: View {
                 DismantlingView()
             } else if module.id == "stats" {
                 StatisticsView()
+            } else if module.id == "settings" {
+                SettingsView()
             } else {
                 List {
                     ForEach(module.items, id: \.self) { item in
