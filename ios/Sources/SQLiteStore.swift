@@ -98,6 +98,14 @@ struct SalesOrderRecord: Identifiable {
     let itemDescription: String
 }
 
+struct PaymentRecord: Identifiable {
+    let id: Int
+    let amountCents: Int
+    let method: String
+    let paidAt: String
+    let reference: String
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -587,6 +595,64 @@ final class SQLiteStore {
         }
     }
 
+
+    func fetchPayments(orderID: Int) throws -> [PaymentRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT id,amount_cents,payment_method,COALESCE(paid_at,''),COALESCE(reference,'')
+        FROM payments WHERE order_id=? ORDER BY paid_at DESC,id DESC;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int64(statement, 1, sqlite3_int64(orderID))
+        var rows: [PaymentRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            rows.append(PaymentRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                      amountCents: Int(sqlite3_column_int64(statement, 1)),
+                                      method: columnText(statement, 2),
+                                      paidAt: columnText(statement, 3),
+                                      reference: columnText(statement, 4)))
+        }
+        return rows
+    }
+
+    func insertPayment(orderID: Int, amountCents: Int, method: String, reference: String) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        guard amountCents > 0 else { throw StoreError.execute("Le montant du paiement doit être supérieur à zéro.") }
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let total = try scalarID("SELECT total_amount_cents FROM orders WHERE id=?;", values: [.integer(orderID)])
+            let alreadyPaid = try scalarID("""
+                SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE order_id=? AND status='valide';
+                """, values: [.integer(orderID)])
+            let balance = total - alreadyPaid
+            guard amountCents <= balance else {
+                throw StoreError.execute("Le paiement dépasse le solde restant de \(balance) centimes.")
+            }
+            try run("""
+                INSERT INTO payments(order_id,amount_cents,payment_method,paid_at,reference,status)
+                VALUES (?,?,?,datetime('now'),?,'valide');
+                """, values: [.integer(orderID), .integer(amountCents), .text(method), optional(reference)])
+            let newPaid = alreadyPaid + amountCents
+            let newStatus = newPaid >= total ? "payee" : "partiellement_payee"
+            try run("UPDATE orders SET status=? WHERE id=?;", values: [.text(newStatus), .integer(orderID)])
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('payment','order',?,?);
+                """, values: [.text(String(orderID)),
+                               .text(auditJSON(["amount_cents": amountCents, "method": method,
+                                                "paid_total_cents": newPaid]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+        _ = db
+    }
+
     func fetchWrecks() throws -> [WreckRecord] {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
         let sql = """
@@ -760,7 +826,7 @@ final class SQLiteStore {
         guard sqlite3_step(statement) == SQLITE_ROW else {
             throw StoreError.execute("Identifiant introuvable.")
         }
-        return Int(sqlite3_column_int(statement, 0))
+        return Int(sqlite3_column_int64(statement, 0))
     }
 
     private func scalarText(_ sql: String, values: [SQLValue]) throws -> String {
