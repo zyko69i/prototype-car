@@ -18,7 +18,7 @@ struct ZIPArchiveValidation {
         }
 
         var corrupted = archive
-        corrupted[35] ^= 0xff
+        corrupted[45] ^= 0xff
         do {
             _ = try SimpleZIPArchive.read(corrupted)
             fatalError("Corrupt archive was accepted")
