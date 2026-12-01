@@ -1,0 +1,193 @@
+import SwiftUI
+
+@main
+struct MagasinPiecesAutoApp: App {
+    @StateObject private var store = AppStore()
+
+    var body: some Scene {
+        WindowGroup {
+            HomeView()
+                .environmentObject(store)
+        }
+    }
+}
+
+@MainActor
+final class AppStore: ObservableObject {
+    @Published private(set) var vehicles: [Vehicle] = []
+    @Published var databaseError: String?
+
+    private let database: SQLiteStore
+
+    init() {
+        do {
+            database = try SQLiteStore()
+            try reloadVehicles()
+        } catch {
+            databaseError = error.localizedDescription
+            // A failed database setup is surfaced in the UI rather than silently
+            // falling back to fictitious or in-memory business data.
+            database = SQLiteStore.unavailable
+        }
+    }
+
+    func reloadVehicles() throws {
+        vehicles = try database.fetchVehicles()
+    }
+
+    func addVehicle(make: String, model: String, year: Int?, registration: String,
+                    vin: String, mileage: Int?, fuel: String) throws {
+        try database.insertVehicle(make: make, model: model, year: year,
+                                   registration: registration, vin: vin,
+                                   mileage: mileage, fuel: fuel)
+        try reloadVehicles()
+    }
+}
+
+struct HomeView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var selectedModule: Module?
+
+    private let columns = [GridItem(.flexible()), GridItem(.flexible())]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("MAGASIN PIÈCES AUTO")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.2)
+                            .foregroundStyle(.secondary)
+                        Text("Votre magasin,\nen un coup d’œil")
+                            .font(.largeTitle.bold())
+                        Text("Gestion locale sur iPhone · utilisable hors connexion")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let error = store.databaseError {
+                        Label("Base locale indisponible : \(error)", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    }
+
+                    HStack(spacing: 12) {
+                        MetricCard(title: "Véhicules", value: "\(store.vehicles.count)", symbol: "car")
+                        MetricCard(title: "Mode", value: "Local", symbol: "iphone")
+                    }
+
+                    Text("Rubriques principales")
+                        .font(.title2.bold())
+
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(Module.all) { module in
+                            Button {
+                                selectedModule = module
+                            } label: {
+                                VStack(alignment: .leading, spacing: 9) {
+                                    Image(systemName: module.symbol)
+                                        .font(.title2)
+                                        .foregroundStyle(.tint)
+                                    Text(module.title)
+                                        .font(.headline)
+                                        .foregroundStyle(.primary)
+                                    Text(module.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+                                .padding(14)
+                                .background(.background, in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(.quaternary))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding()
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Accueil")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $selectedModule) { module in
+                ModuleView(module: module)
+            }
+        }
+    }
+}
+
+struct MetricCard: View {
+    let title: String
+    let value: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.tint)
+            Text(value).font(.title.bold())
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.background, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct Module: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let items: [String]
+
+    static let all: [Module] = [
+        .init(id: "dashboard", title: "Tableau de bord", subtitle: "Activité et alertes", symbol: "chart.bar", items: ["Vue générale", "Alertes de stock", "Chiffre d’affaires"]),
+        .init(id: "vehicles", title: "Véhicules", subtitle: "Parc et achats", symbol: "car", items: ["Liste des véhicules", "Ajouter un véhicule", "Achats et historique"]),
+        .init(id: "dismantling", title: "Épaves & démontage", subtitle: "Suivi des opérations", symbol: "wrench.and.screwdriver", items: ["Dossiers d’épaves", "Opérations", "Pièces récupérées"]),
+        .init(id: "catalog", title: "Catalogue & compatibilités", subtitle: "Références automobiles", symbol: "list.bullet.rectangle", items: ["Catalogue des pièces", "Compatibilités véhicules"]),
+        .init(id: "stock", title: "Pièces & stock", subtitle: "Exemplaires physiques", symbol: "shippingbox", items: ["Recherche de pièces", "Pièces disponibles", "Réservations", "Emplacements"]),
+        .init(id: "sales", title: "Clients & ventes", subtitle: "Commandes et paiements", symbol: "person.2", items: ["Clients", "Nouvelle vente", "Commandes", "Paiements", "Retours"]),
+        .init(id: "suppliers", title: "Fournisseurs", subtitle: "Achats et réceptions", symbol: "building.2", items: ["Répertoire", "Commandes fournisseurs", "Réceptions"]),
+        .init(id: "stats", title: "Statistiques", subtitle: "Indicateurs et rapports", symbol: "chart.xyaxis.line", items: ["Chiffre d’affaires", "Marges", "Valeur du stock"]),
+        .init(id: "settings", title: "Paramètres & sauvegardes", subtitle: "Données et sécurité", symbol: "gearshape", items: ["Sauvegarder", "Restaurer", "Journal des actions", "Sécurité"])
+    ]
+}
+
+struct ModuleView: View {
+    let module: Module
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(module.items, id: \.self) { item in
+                    NavigationLink(item) {
+                        ModulePlaceholderView(title: item)
+                    }
+                }
+            }
+            .navigationTitle(module.title)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct ModulePlaceholderView: View {
+    let title: String
+
+    var body: some View {
+        ContentUnavailableView(
+            title,
+            systemImage: "hammer",
+            description: Text("Cet écran est planifié dans le dossier fonctionnel V1. Son formulaire métier sera ajouté dans une prochaine étape.")
+        )
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
