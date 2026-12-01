@@ -1,0 +1,27 @@
+name: MagasinPiecesAuto
+options:
+  bundleIdPrefix: fr.magasinpiecesauto
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: "Magasin Pièces Auto"
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+targets:
+  MagasinPiecesAuto:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.magasinpiecesauto.iphone
+        PRODUCT_NAME: "Magasin Pièces Auto"
+        SWIFT_EMIT_LOC_STRINGS: YES
