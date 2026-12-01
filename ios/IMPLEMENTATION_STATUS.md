@@ -12,6 +12,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Catalogue : création et consultation des références de pièces.
 - [x] Stock : création d'exemplaires physiques distincts, provenance véhicule, état, prix, emplacement et mouvement d'entrée.
 - [x] Épaves/démontage : dossier lié au véhicule, opérations datées, transitions de statut et historique.
+- [x] Commandes clients : création d'une commande avec description/prix figés et réservation transactionnelle d'un exemplaire physique ; la même unité ne peut pas être réservée deux fois.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
@@ -19,7 +20,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Modification, archivage et historique détaillé des véhicules.
 - [ ] Compatibilités par génération et motorisation.
 - [ ] Commandes fournisseurs, lignes, réceptions partielles et provenance fournisseur des unités reçues.
-- [ ] Commandes clients, lignes, remises, réservation d'une unité unique, paiements et soldes.
+- [ ] Remises et commandes multi-lignes, paiements, remboursements et soldes clients.
 - [ ] Livraisons, retours, remboursements et garanties.
 - [ ] Photos et documents stockés localement, empreintes et liens métier.
 - [ ] Recherche transversale et QR codes à identifiant opaque.
