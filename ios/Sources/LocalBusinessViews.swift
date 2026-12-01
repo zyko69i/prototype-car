@@ -990,6 +990,11 @@ private struct SalesOrderDetailView: View {
             returns = try store.returnRecords(orderID: order.id)
         } catch { error = error.localizedDescription }
     }
+
+    private func deliver() {
+        do { try store.deliverSalesOrder(orderID: order.id) }
+        catch { error = error.localizedDescription }
+    }
 }
 
 private struct PaymentFormView: View {
