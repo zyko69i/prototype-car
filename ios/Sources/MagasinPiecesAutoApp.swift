@@ -137,6 +137,27 @@ final class AppStore: ObservableObject {
         try reloadInventory()
     }
 
+    func mediaAttachments(entityType: String, entityID: Int) throws -> [MediaAttachmentRecord] {
+        try database.fetchMedia(entityType: entityType, entityID: entityID)
+    }
+
+    func addMedia(data: Data, mimeType: String, fileExtension: String,
+                  entityType: String, entityID: Int, purpose: String) throws {
+        let saved = try LocalMediaStore.save(data, fileExtension: fileExtension)
+        do {
+            try database.insertMedia(storagePath: saved.path, mimeType: mimeType,
+                                      fileSize: data.count, checksum: saved.checksum,
+                                      entityType: entityType, entityID: entityID, purpose: purpose)
+        } catch {
+            try? LocalMediaStore.remove(saved.path)
+            throw error
+        }
+    }
+
+    func loadMedia(_ attachment: MediaAttachmentRecord) throws -> Data {
+        try LocalMediaStore.load(attachment.storagePath)
+    }
+
     func reloadSupplierOrders() throws {
         supplierOrders = try database.fetchSupplierOrders()
     }
