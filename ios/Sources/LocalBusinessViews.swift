@@ -607,11 +607,15 @@ private struct WreckDetailView: View {
     @State private var confirmingClose = false
     @State private var error: String?
 
+    private var currentStatus: String {
+        store.wrecks.first(where: { $0.id == wreck.id })?.status ?? wreck.status
+    }
+
     var body: some View {
         List {
             Section("Véhicule") {
                 LabeledContent("Véhicule", value: wreck.vehicleLabel)
-                LabeledContent("Statut", value: wreck.status.replacingOccurrences(of: "_", with: " "))
+                LabeledContent("Statut", value: currentStatus.replacingOccurrences(of: "_", with: " "))
                 LabeledContent("Ouverture", value: wreck.openedAt)
                 if !wreck.notes.isEmpty { Text(wreck.notes) }
             }
@@ -628,7 +632,7 @@ private struct WreckDetailView: View {
                         .padding(.vertical, 3)
                     }
                 }
-                if wreck.status != "termine" {
+                if currentStatus != "termine" {
                     Button { showingOperationForm = true } label: {
                         Label("Ajouter une opération", systemImage: "plus")
                     }
@@ -664,7 +668,7 @@ private struct WreckDetailView: View {
             Button("OK", role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
         .onAppear { reload() }
-        .onChange(of: store.wrecks) { _, _ in reload() }
+        .onChange(of: store.wrecks.map(\.status)) { _, _ in reload() }
     }
 
     private func reload() {
