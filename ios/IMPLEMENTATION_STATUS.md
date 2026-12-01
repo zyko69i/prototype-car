@@ -17,7 +17,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Fournisseurs : commande fournisseur avec ligne de produit, réceptions partielles, création d'une unité physique par exemplaire reçu et provenance conservée via la ligne fournisseur.
 - [x] Livraison au comptoir après encaissement complet, sortie du stock et historique de livraison.
 - [x] Retours : motif, état au retour, décision de remise en stock ou rebut et remboursement contrôlé par rapport aux encaissements.
-- [x] Médias : import de photos depuis la photothèque et de documents image/PDF vers le stockage local, empreinte SHA-256 et liens SQLite aux véhicules.
+- [x] Médias : import de photos depuis la photothèque et de documents image/PDF vers le stockage local, empreinte SHA-256 et liens SQLite aux véhicules et unités de stock.
 - [x] Tableau de bord et statistiques de base calculés depuis SQLite : véhicules, stock disponible, commandes, épaves ouvertes, encaissements, soldes, valeur de vente du stock et coût d'acquisition des véhicules.
 - [x] Verrouillage facultatif de l'interface par Face ID/Touch ID avec verrouillage au retour d'arrière-plan ; le verrouillage ne chiffre pas la base SQLite.
 - [x] Recherche transversale SQLite sur véhicules, références, unités de stock, clients, fournisseurs et commandes.
@@ -32,13 +32,14 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Commandes fournisseurs multi-lignes, annulation et rapprochement des coûts de réception.
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
 - [ ] Expéditions avec suivi, échanges et garanties.
-- [ ] Attachements de médias à tous les types d'entités, aperçu, suppression sécurisée et inclusion dans l'archive de sauvegarde.
+- [ ] Attachements de médias aux autres types d'entités, aperçu et suppression sécurisée.
 - [ ] Lecture/scannage des QR codes et actions contextuelles depuis le résultat scanné.
 - [ ] Statistiques détaillées par période, marge réelle, retours, catégories, fournisseurs et exports de rapports.
 - [ ] Chiffrement de la base locale et gestion des clés si le niveau de sécurité du dossier l'exige.
-- [ ] Export JSON/CSV, sauvegarde ZIP complète des données et médias, restauration contrôlée, reset protégé.
+- [x] Sauvegarde ZIP locale de la base SQLite et des médias, manifest versionné, empreintes SHA-256, contrôle des chemins, validation SQLite et restauration avec rollback en cas d'échec.
+- [ ] Export JSON/CSV et reset protégé.
 - [ ] Migrations versionnées et tests d'intégration/acceptation sur l'ensemble des flux.
-- [ ] Validation sur simulateur et appareil iPhone physique.
+- [ ] Compilation iOS, validation sur simulateur et appareil iPhone physique (CI macOS encore en attente).
 
 ## Règles à préserver
 
