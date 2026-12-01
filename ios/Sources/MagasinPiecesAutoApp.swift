@@ -163,15 +163,19 @@ struct ModuleView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(module.items, id: \.self) { item in
-                    NavigationLink(item) {
-                        ModulePlaceholderView(title: item)
+            if module.id == "vehicles" {
+                VehiclesView()
+            } else {
+                List {
+                    ForEach(module.items, id: \.self) { item in
+                        NavigationLink(item) {
+                            ModulePlaceholderView(title: item)
+                        }
                     }
                 }
+                .navigationTitle(module.title)
+                .navigationBarTitleDisplayMode(.inline)
             }
-            .navigationTitle(module.title)
-            .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
