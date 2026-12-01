@@ -73,7 +73,11 @@ enum LocalBackupService {
             throw LocalBackupError.checksumMismatch("database.sqlite")
         }
 
-        let mediaByPath = Dictionary(uniqueKeysWithValues: manifest.mediaFiles.map { ($0.path, $0) })
+        var mediaByPath: [String: BackupMediaEntry] = [:]
+        for item in manifest.mediaFiles {
+            guard mediaByPath[item.path] == nil else { throw LocalBackupError.invalidManifest }
+            mediaByPath[item.path] = item
+        }
         var mediaFiles: [(path: String, data: Data)] = []
         for (path, metadata) in mediaByPath {
             guard path.hasPrefix("Media/"), !path.contains("..") else {
@@ -90,10 +94,12 @@ enum LocalBackupService {
         }
 
         let previousMedia = try LocalMediaStore.allFiles()
+        let previousDatabase = try database.snapshotData()
         try LocalMediaStore.restoreFiles(mediaFiles)
         do {
             try database.restoreSnapshot(databaseData)
         } catch {
+            try? database.restoreSnapshot(previousDatabase)
             try? LocalMediaStore.restoreFiles(previousMedia)
             throw error
         }
