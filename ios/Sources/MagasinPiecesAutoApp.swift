@@ -22,6 +22,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var stockUnits: [StockUnitRecord] = []
     @Published private(set) var stockLocations: [StockLocationRecord] = []
     @Published private(set) var wrecks: [WreckRecord] = []
+    @Published private(set) var salesOrders: [SalesOrderRecord] = []
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -39,6 +40,7 @@ final class AppStore: ObservableObject {
                 stockUnits = try openedDatabase.fetchStockUnits()
                 stockLocations = try openedDatabase.fetchStockLocations()
                 wrecks = try openedDatabase.fetchWrecks()
+                salesOrders = try openedDatabase.fetchSalesOrders()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -92,6 +94,17 @@ final class AppStore: ObservableObject {
 
     func databaseOperations(wreckID: Int) throws -> [DismantlingOperationRecord] {
         try database.fetchDismantlingOperations(wreckID: wreckID)
+    }
+
+    func reloadSalesOrders() throws {
+        salesOrders = try database.fetchSalesOrders()
+    }
+
+    func addSalesOrder(customerID: Int, stockUnitID: Int, discountCents: Int, notes: String) throws {
+        try database.insertSalesOrder(customerID: customerID, stockUnitID: stockUnitID,
+                                      discountCents: discountCents, notes: notes)
+        try reloadSalesOrders()
+        try reloadInventory()
     }
 
     func addProduct(name: String, category: String, brand: String,
