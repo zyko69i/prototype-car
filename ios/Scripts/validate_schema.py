@@ -119,6 +119,27 @@ paid = connection.execute(
     "SELECT SUM(amount_cents) FROM payments WHERE order_id=? AND status='valide'", (order_id,)
 ).fetchone()[0]
 assert paid == 8900, f"Unexpected collected total: {paid}"
+connection.execute("UPDATE orders SET status='payee' WHERE id=?", (order_id,))
+connection.execute(
+    "INSERT INTO deliveries(order_id,delivery_method,status,delivered_at) VALUES (?,?,?,?)",
+    (order_id, "comptoir", "livre", "2026-12-01T13:00:00Z"),
+)
+connection.execute("UPDATE part_units SET status='vendu' WHERE id=?", (unit_id,))
+connection.execute("UPDATE orders SET status='terminee' WHERE id=?", (order_id,))
+order_item_id = connection.execute(
+    "SELECT id FROM order_items WHERE order_id=?", (order_id,)
+).fetchone()[0]
+connection.execute(
+    "INSERT INTO returns(order_item_id,reason,condition_on_return,status) VALUES (?,?,?,?)",
+    (order_item_id, "Pièce incompatible", "Non montée", "remise_en_stock"),
+)
+return_id = connection.execute("SELECT id FROM returns WHERE order_item_id=?", (order_item_id,)).fetchone()[0]
+connection.execute(
+    "INSERT INTO refunds(return_id,amount_cents,refunded_at) VALUES (?,?,?)",
+    (return_id, 8900, "2026-12-02T09:00:00Z"),
+)
+connection.execute("UPDATE part_units SET status='disponible' WHERE id=?", (unit_id,))
+connection.execute("UPDATE orders SET status='retourne' WHERE id=?", (order_id,))
 
 supplier_id = connection.execute("SELECT id FROM suppliers WHERE name=?", ("Fournisseur test",)).fetchone()[0]
 connection.execute(
@@ -149,4 +170,4 @@ assert connection.execute(
     "SELECT source_supplier_order_item_id FROM part_units WHERE id=?", (supplier_unit_id,)
 ).fetchone()[0] == supplier_item_id
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments and supplier provenance; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds and supplier provenance; foreign keys OK.")
