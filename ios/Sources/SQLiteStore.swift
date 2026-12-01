@@ -266,12 +266,12 @@ final class SQLiteStore {
         try ensureSupplierProvenanceColumn()
     }
 
-    private static func validateDatabase(_ db: OpaquePointer) throws {
+    private func validateDatabase(_ db: OpaquePointer) throws {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, "PRAGMA integrity_check;", -1, &statement, nil) == SQLITE_OK else {
             throw StoreError.statement("Contrôle d'intégrité SQLite impossible.")
         }
-        let integrityOK = sqlite3_step(statement) == SQLITE_ROW && String(cString: sqlite3_column_text(statement, 0)) == "ok"
+        let integrityOK = sqlite3_step(statement) == SQLITE_ROW && columnText(statement, 0) == "ok"
         sqlite3_finalize(statement)
         guard integrityOK else { throw StoreError.execute("La base de sauvegarde est corrompue.") }
 
@@ -288,7 +288,7 @@ final class SQLiteStore {
             guard sqlite3_prepare_v2(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;", -1, &check, nil) == SQLITE_OK else {
                 throw StoreError.statement("Vérification du schéma de sauvegarde impossible.")
             }
-            sqlite3_bind_text(check, 1, table, -1, SQLITE_TRANSIENT)
+            table.withCString { sqlite3_bind_text(check, 1, $0, -1, SQLITE_TRANSIENT) }
             let exists = sqlite3_step(check) == SQLITE_ROW
             sqlite3_finalize(check)
             guard exists else { throw StoreError.execute("La sauvegarde ne contient pas la table obligatoire \(table).") }
