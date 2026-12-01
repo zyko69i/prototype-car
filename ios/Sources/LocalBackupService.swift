@@ -56,7 +56,14 @@ enum LocalBackupService {
         entries.append(contentsOf: media.map {
             SimpleZIPArchive.Entry(name: $0.path, data: $0.data)
         })
-        return try SimpleZIPArchive.create(entries: entries)
+        let archive = try SimpleZIPArchive.create(entries: entries)
+        let verified = try SimpleZIPArchive.read(archive)
+        guard verified["database.sqlite"] == databaseData,
+              verified["manifest.json"] == manifestData,
+              verified.count == entries.count else {
+            throw SimpleZIPError.checksumMismatch
+        }
+        return archive
     }
 
     static func restore(_ archiveData: Data, database: SQLiteStore) throws {
