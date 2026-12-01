@@ -705,6 +705,7 @@ final class SQLiteStore {
     func insertCompatibility(productID: Int, makeName: String, modelName: String,
                              generationName: String, yearFrom: Int?, yearTo: Int?,
                              fuel: String, engineCode: String, displacement: String, notes: String) throws {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
         try execute("BEGIN IMMEDIATE TRANSACTION;")
         do {
             try run("INSERT OR IGNORE INTO vehicle_makes(name) VALUES (?);", values: [.text(makeName)])
@@ -723,7 +724,7 @@ final class SQLiteStore {
                     """, values: [.integer(modelID), .text(generationName),
                                    yearFrom.map(SQLValue.integer) ?? .null,
                                    yearTo.map(SQLValue.integer) ?? .null])
-                generationID = Int(sqlite3_last_insert_rowid(connection))
+                generationID = Int(sqlite3_last_insert_rowid(db))
             }
             let engineFieldsPresent = !fuel.isEmpty || !engineCode.isEmpty || !displacement.isEmpty
             var engineValue: SQLValue = .null
@@ -738,7 +739,7 @@ final class SQLiteStore {
                         INSERT INTO engine_variants(generation_id,fuel,engine_code,displacement)
                         VALUES (?,?,?,?);
                         """, values: [.integer(generationID), optional(fuel), optional(engineCode), optional(displacement)])
-                    engineID = Int(sqlite3_last_insert_rowid(connection))
+                    engineID = Int(sqlite3_last_insert_rowid(db))
                 }
                 engineValue = .integer(engineID)
             }
