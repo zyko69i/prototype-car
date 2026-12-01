@@ -146,6 +146,10 @@ struct DashboardMetrics {
     let outstandingCents: Int
     let stockValueCents: Int
     let vehicleAcquisitionCostCents: Int
+
+    static let empty = DashboardMetrics(vehicleCount: 0, availableStockCount: 0, orderCount: 0,
+                                        openWreckCount: 0, collectedCents: 0, outstandingCents: 0,
+                                        stockValueCents: 0, vehicleAcquisitionCostCents: 0)
 }
 
 enum StoreError: LocalizedError {
