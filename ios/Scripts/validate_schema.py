@@ -119,5 +119,34 @@ paid = connection.execute(
     "SELECT SUM(amount_cents) FROM payments WHERE order_id=? AND status='valide'", (order_id,)
 ).fetchone()[0]
 assert paid == 8900, f"Unexpected collected total: {paid}"
+
+supplier_id = connection.execute("SELECT id FROM suppliers WHERE name=?", ("Fournisseur test",)).fetchone()[0]
+connection.execute(
+    "INSERT INTO supplier_orders(supplier_id,order_number,status,ordered_at) VALUES (?,?,?,?)",
+    (supplier_id, "ACH-TEST-001", "commande", "2026-12-01"),
+)
+supplier_order_id = connection.execute(
+    "SELECT id FROM supplier_orders WHERE order_number=?", ("ACH-TEST-001",)
+).fetchone()[0]
+connection.execute(
+    """INSERT INTO supplier_order_items(supplier_order_id,product_id,quantity_ordered,quantity_received,unit_cost_cents)
+       VALUES (?,?,2,1,4500)""",
+    (supplier_order_id, product_id),
+)
+supplier_item_id = connection.execute(
+    "SELECT id FROM supplier_order_items WHERE supplier_order_id=?", (supplier_order_id,)
+).fetchone()[0]
+connection.execute(
+    """INSERT INTO part_units(public_id,product_id,source_supplier_order_item_id,condition,
+                             sale_price_cents,status,location_id)
+       VALUES (?,?,?,?,?,'disponible',?)""",
+    ("supplier-stock-unit-1", product_id, supplier_item_id, "Neuf", 9900, location_id),
+)
+supplier_unit_id = connection.execute(
+    "SELECT id FROM part_units WHERE public_id=?", ("supplier-stock-unit-1",)
+).fetchone()[0]
+assert connection.execute(
+    "SELECT source_supplier_order_item_id FROM part_units WHERE id=?", (supplier_unit_id,)
+).fetchone()[0] == supplier_item_id
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation and partial/full payments; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments and supplier provenance; foreign keys OK.")
