@@ -288,7 +288,8 @@ final class SQLiteStore {
             guard sqlite3_prepare_v2(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;", -1, &check, nil) == SQLITE_OK else {
                 throw StoreError.statement("Vérification du schéma de sauvegarde impossible.")
             }
-            table.withCString { sqlite3_bind_text(check, 1, $0, -1, SQLITE_TRANSIENT) }
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            table.withCString { sqlite3_bind_text(check, 1, $0, -1, transient) }
             let exists = sqlite3_step(check) == SQLITE_ROW
             sqlite3_finalize(check)
             guard exists else { throw StoreError.execute("La sauvegarde ne contient pas la table obligatoire \(table).") }
