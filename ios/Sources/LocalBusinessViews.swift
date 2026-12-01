@@ -282,6 +282,7 @@ struct InventoryView: View {
     @EnvironmentObject private var store: AppStore
     @State private var showingProductForm = false
     @State private var showingUnitForm = false
+    @State private var loadError: String?
 
     var body: some View {
         List {
@@ -359,7 +360,15 @@ struct InventoryView: View {
         }
         .onAppear {
             do { try store.reloadInventory() }
-            catch { }
+            catch { loadError = error.localizedDescription }
+        }
+        .alert("Impossible de charger le stock", isPresented: Binding(
+            get: { loadError != nil },
+            set: { if !$0 { loadError = nil } }
+        )) {
+            Button("OK", role: .cancel) { loadError = nil }
+        } message: {
+            Text(loadError ?? "")
         }
     }
 }
@@ -417,7 +426,7 @@ private struct StockUnitFormView: View {
     @State private var vehicleID = 0
     @State private var locationID = 0
     @State private var condition = "Occasion"
-    @State private var price = ""
+    @State private var price = "0,00"
     @State private var error: String?
 
     var body: some View {
