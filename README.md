@@ -1,32 +1,46 @@
 # Prototype Car — Magasin de Pièces Auto
 
-Prototype de navigation de l'application de gestion d'un magasin de pièces automobiles, basé sur le dossier de conception V1.
+Le dépôt conserve le prototype web de navigation et ajoute le démarrage de l’application native iPhone V1.
 
-## État du dépôt
+## État du projet
 
-- `index.html` : prototype mobile-first avec les neuf rubriques principales, les sous-rubriques, la recherche et une navigation par panneaux.
-- `schema.sql` : schéma relationnel SQLite de départ couvrant véhicules, achats, démontage, catalogue, unités de stock, compatibilités, ventes, paiements, fournisseurs, médias, audit et sauvegardes.
+- `index.html` : prototype de navigation mobile-first avec les neuf rubriques.
+- `schema.sql` : schéma relationnel SQLite V1 partagé.
+- `ios/` : application native SwiftUI pour iPhone, mono-utilisateur et local-first.
+  - `ios/Sources/MagasinPiecesAutoApp.swift` : accueil et navigation des neuf rubriques.
+  - `ios/Sources/VehiclesViews.swift` : liste locale des véhicules et formulaire d’ajout.
+  - `ios/Sources/SQLiteStore.swift` : ouverture de SQLite, installation du schéma et accès aux véhicules.
+  - `ios/Resources/schema.sql` : schéma embarqué dans l’application.
+  - `ios/project.yml` : configuration XcodeGen.
 
-## Lancer la démonstration
+## Cible confirmée
 
-Ouvrir `index.html` dans un navigateur. Aucun serveur n'est nécessaire.
+- iPhone uniquement.
+- Un seul utilisateur sur l’appareil.
+- Base locale SQLite, sans compte distant ni synchronisation obligatoire.
+- Photos et documents stockés localement.
+- Sauvegarde/restauration complète à développer avant usage réel.
 
-> Les indicateurs et contenus affichés sont fictifs. Le prototype valide l'ergonomie et la navigation ; il ne persiste pas encore les opérations et n'est pas encore connecté à SQLite.
+## Générer et lancer l’application iOS
 
-## Principes V1
+Prérequis : macOS, Xcode et [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
-- Approche local-first et usage mobile.
-- Navigation principale par vignettes/cartes, avec sous-rubriques.
-- Catalogue de pièces distinct des exemplaires physiques en stock.
-- Montants conservés en centimes dans SQLite.
-- Pas de synchronisation multi-appareils ni de boutique Internet imposée dans le périmètre V1.
+```bash
+cd ios
+xcodegen generate
+open MagasinPiecesAuto.xcodeproj
+```
 
-## Prochaines étapes
+Dans Xcode, sélectionner un simulateur iPhone ou un iPhone connecté, puis lancer le schéma `MagasinPiecesAuto`. Pour installer sur un appareil physique, configurer une équipe de signature dans Xcode.
 
-1. Confirmer Android, iPhone ou les deux, et le mode mono-utilisateur ou multi-utilisateur sur appareil.
-2. Valider les écrans et les parcours du prototype.
-3. Choisir la technologie mobile et intégrer SQLite local.
-4. Développer les services métier et les formulaires avec validations.
-5. Implémenter les médias, sauvegardes/restaurations, sécurité et tests.
+## État fonctionnel honnête
 
-Le schéma SQL est une base de développement à faire évoluer avec les migrations et les tests d'intégrité avant tout usage réel.
+La première tranche native fournit :
+- l’accueil iPhone avec les neuf modules ;
+- une base SQLite créée dans Application Support au premier lancement ;
+- la liste des véhicules ;
+- l’ajout d’un véhicule avec validations élémentaires.
+
+Les autres rubriques sont des écrans de navigation provisoires. Les ventes, le stock, le démontage, les photos, les sauvegardes/restaurations, Face ID et les tests sur appareil ne sont pas encore implémentés. Les anciennes statistiques du prototype web restent fictives.
+
+Le schéma SQL est une base de développement à faire évoluer avec des migrations et des tests d’intégrité avant tout usage réel.
