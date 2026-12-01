@@ -119,6 +119,13 @@ paid = connection.execute(
     "SELECT SUM(amount_cents) FROM payments WHERE order_id=? AND status='valide'", (order_id,)
 ).fetchone()[0]
 assert paid == 8900, f"Unexpected collected total: {paid}"
+outstanding = connection.execute(
+    """SELECT COALESCE(SUM(MAX(o.total_amount_cents-COALESCE(p.paid,0),0)),0)
+       FROM orders o
+       LEFT JOIN (SELECT order_id,SUM(amount_cents) AS paid FROM payments WHERE status='valide' GROUP BY order_id) p
+       ON p.order_id=o.id"""
+).fetchone()[0]
+assert outstanding == 0, f"Unexpected outstanding balance: {outstanding}"
 connection.execute("UPDATE orders SET status='payee' WHERE id=?", (order_id,))
 connection.execute(
     "INSERT INTO deliveries(order_id,delivery_method,status,delivered_at) VALUES (?,?,?,?)",
