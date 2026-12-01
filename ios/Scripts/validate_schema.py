@@ -87,5 +87,25 @@ connection.execute(
 assert connection.execute(
     "SELECT COUNT(*) FROM dismantling_operations WHERE wreck_id=?", (wreck_id,)
 ).fetchone()[0] == 1
+
+customer_id = connection.execute("SELECT id FROM customers WHERE name=?", ("Client test",)).fetchone()[0]
+connection.execute(
+    "INSERT INTO orders(order_number,customer_id,status,total_amount_cents) VALUES (?,?,?,?)",
+    ("VTE-TEST-001", customer_id, "a_preparer", 8900),
+)
+order_id = connection.execute("SELECT id FROM orders WHERE order_number=?", ("VTE-TEST-001",)).fetchone()[0]
+connection.execute(
+    """INSERT INTO order_items(order_id,part_unit_id,description,quantity,unit_price_cents,discount_cents)
+       VALUES (?,?,?,1,?,0)""",
+    (order_id, unit_id, "Moteur test", 8900),
+)
+reserved = connection.execute(
+    "UPDATE part_units SET status='reserve' WHERE id=? AND status='disponible'", (unit_id,)
+)
+assert reserved.rowcount == 1
+second_reservation = connection.execute(
+    "UPDATE part_units SET status='reserve' WHERE id=? AND status='disponible'", (unit_id,)
+)
+assert second_reservation.rowcount == 0, "A stock unit must not be reserved twice"
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks and dismantling; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders and unique stock reservation; foreign keys OK.")
