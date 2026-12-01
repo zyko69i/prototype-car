@@ -137,6 +137,19 @@ struct MediaAttachmentRecord: Identifiable {
     let purpose: String
 }
 
+struct CompatibilityRecord: Identifiable {
+    let id: Int
+    let makeName: String
+    let modelName: String
+    let generationName: String
+    let yearFrom: Int?
+    let yearTo: Int?
+    let fuel: String
+    let engineCode: String
+    let displacement: String
+    let notes: String
+}
+
 struct SearchResultRecord: Identifiable {
     let entityType: String
     let entityID: Int
@@ -655,6 +668,102 @@ final class SQLiteStore {
 
 
 
+
+
+    func fetchCompatibilities(productID: Int) throws -> [CompatibilityRecord] {
+        guard let db = connection else { throw StoreError.open("connexion fermée") }
+        let sql = """
+        SELECT pc.id,mk.name,md.name,g.name,g.year_from,g.year_to,
+               COALESCE(e.fuel,''),COALESCE(e.engine_code,''),COALESCE(e.displacement,''),COALESCE(pc.notes,'')
+        FROM part_compatibilities pc
+        JOIN vehicle_generations g ON g.id=pc.vehicle_generation_id
+        JOIN vehicle_models md ON md.id=g.model_id
+        JOIN vehicle_makes mk ON mk.id=md.make_id
+        LEFT JOIN engine_variants e ON e.id=pc.engine_variant_id
+        WHERE pc.product_id=?
+        ORDER BY mk.name,md.name,g.year_from,e.engine_code;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.statement(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int64(statement, 1, sqlite3_int64(productID))
+        var rows: [CompatibilityRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let from = sqlite3_column_type(statement, 4) == SQLITE_NULL ? nil : Int(sqlite3_column_int(statement, 4))
+            let to = sqlite3_column_type(statement, 5) == SQLITE_NULL ? nil : Int(sqlite3_column_int(statement, 5))
+            rows.append(CompatibilityRecord(id: Int(sqlite3_column_int(statement, 0)),
+                                            makeName: columnText(statement, 1), modelName: columnText(statement, 2),
+                                            generationName: columnText(statement, 3), yearFrom: from, yearTo: to,
+                                            fuel: columnText(statement, 6), engineCode: columnText(statement, 7),
+                                            displacement: columnText(statement, 8), notes: columnText(statement, 9)))
+        }
+        return rows
+    }
+
+    func insertCompatibility(productID: Int, makeName: String, modelName: String,
+                             generationName: String, yearFrom: Int?, yearTo: Int?,
+                             fuel: String, engineCode: String, displacement: String, notes: String) throws {
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            try run("INSERT OR IGNORE INTO vehicle_makes(name) VALUES (?);", values: [.text(makeName)])
+            let makeID = try scalarID("SELECT id FROM vehicle_makes WHERE name=?;", values: [.text(makeName)])
+            try run("INSERT OR IGNORE INTO vehicle_models(make_id,name) VALUES (?,?);",
+                    values: [.integer(makeID), .text(modelName)])
+            let modelID = try scalarID("SELECT id FROM vehicle_models WHERE make_id=? AND name=?;",
+                                       values: [.integer(makeID), .text(modelName)])
+            var generationID = try scalarID("""
+                SELECT COALESCE((SELECT id FROM vehicle_generations WHERE model_id=? AND name=? LIMIT 1),0);
+                """, values: [.integer(modelID), .text(generationName)])
+            if generationID == 0 {
+                try run("""
+                    INSERT INTO vehicle_generations(model_id,name,year_from,year_to)
+                    VALUES (?,?,?,?);
+                    """, values: [.integer(modelID), .text(generationName),
+                                   yearFrom.map(SQLValue.integer) ?? .null,
+                                   yearTo.map(SQLValue.integer) ?? .null])
+                generationID = Int(sqlite3_last_insert_rowid(connection))
+            }
+            let engineFieldsPresent = !fuel.isEmpty || !engineCode.isEmpty || !displacement.isEmpty
+            var engineValue: SQLValue = .null
+            if engineFieldsPresent {
+                var engineID = try scalarID("""
+                    SELECT COALESCE((SELECT id FROM engine_variants
+                    WHERE generation_id=? AND COALESCE(fuel,'')=? AND COALESCE(engine_code,'')=?
+                    AND COALESCE(displacement,'')=? LIMIT 1),0);
+                    """, values: [.integer(generationID), .text(fuel), .text(engineCode), .text(displacement)])
+                if engineID == 0 {
+                    try run("""
+                        INSERT INTO engine_variants(generation_id,fuel,engine_code,displacement)
+                        VALUES (?,?,?,?);
+                        """, values: [.integer(generationID), optional(fuel), optional(engineCode), optional(displacement)])
+                    engineID = Int(sqlite3_last_insert_rowid(connection))
+                }
+                engineValue = .integer(engineID)
+            }
+            let existing = try scalarID("""
+                SELECT COUNT(*) FROM part_compatibilities
+                WHERE product_id=? AND vehicle_generation_id=? AND engine_variant_id IS ?;
+                """, values: [.integer(productID), .integer(generationID), engineValue])
+            if existing == 0 {
+                try run("""
+                    INSERT INTO part_compatibilities(product_id,vehicle_generation_id,engine_variant_id,notes)
+                    VALUES (?,?,?,?);
+                    """, values: [.integer(productID), .integer(generationID), engineValue, optional(notes)])
+            }
+            try run("""
+                INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
+                VALUES ('compatibility','part_product',?,?);
+                """, values: [.text(String(productID)),
+                               .text(auditJSON(["make": makeName, "model": modelName,
+                                                "generation": generationName, "engine_code": engineCode]))])
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
 
     func search(_ query: String) throws -> [SearchResultRecord] {
         let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
