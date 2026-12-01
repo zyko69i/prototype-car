@@ -208,7 +208,7 @@ final class SQLiteStore {
         try run("""
             INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
             VALUES ('create','supplier',CAST(last_insert_rowid() AS TEXT),?);
-            """, values: [.text("{\"name\":\"\(name)\"}")])
+            """, values: [.text(auditJSON(["name": name]))])
     }
 
     func fetchCustomers() throws -> [CustomerRecord] {
@@ -293,12 +293,18 @@ final class SQLiteStore {
             try run("""
                 INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
                 VALUES ('create','vehicle_purchase',CAST(last_insert_rowid() AS TEXT),?);
-                """, values: [.text("{\"vehicle_id\":\(vehicleID),\"total_cost_cents\":\(purchasePriceCents + transportCostCents + otherCostsCents)}")])
+                """, values: [.text(auditJSON(["vehicle_id": vehicleID, "total_cost_cents": purchasePriceCents + transportCostCents + otherCostsCents]))])
             try execute("COMMIT;")
         } catch {
             try? execute("ROLLBACK;")
             throw error
         }
+    }
+
+    private func auditJSON(_ object: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return "{}" }
+        return json
     }
 
     private func optional(_ value: String) -> SQLValue {
