@@ -107,6 +107,16 @@ final class AppStore: ObservableObject {
         try reloadInventory()
     }
 
+    func paymentRecords(orderID: Int) throws -> [PaymentRecord] {
+        try database.fetchPayments(orderID: orderID)
+    }
+
+    func addPayment(orderID: Int, amountCents: Int, method: String, reference: String) throws {
+        try database.insertPayment(orderID: orderID, amountCents: amountCents,
+                                   method: method, reference: reference)
+        try reloadSalesOrders()
+    }
+
     func addProduct(name: String, category: String, brand: String,
                     reference: String, description: String) throws {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
