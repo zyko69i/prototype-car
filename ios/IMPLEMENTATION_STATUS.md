@@ -14,13 +14,14 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Épaves/démontage : dossier lié au véhicule, opérations datées, transitions de statut et historique.
 - [x] Commandes clients : création d'une commande avec description/prix figés et réservation transactionnelle d'un exemplaire physique ; la même unité ne peut pas être réservée deux fois.
 - [x] Paiements : encaissements partiels ou complets, contrôle du solde restant et calcul distinct du total commandé et encaissé.
+- [x] Fournisseurs : commande fournisseur avec ligne de produit, réceptions partielles, création d'une unité physique par exemplaire reçu et provenance conservée via la ligne fournisseur.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
 
 - [ ] Modification, archivage et historique détaillé des véhicules.
 - [ ] Compatibilités par génération et motorisation.
-- [ ] Commandes fournisseurs, lignes, réceptions partielles et provenance fournisseur des unités reçues.
+- [ ] Commandes fournisseurs multi-lignes, annulation et rapprochement des coûts de réception.
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
 - [ ] Livraisons, retours, remboursements et garanties.
 - [ ] Photos et documents stockés localement, empreintes et liens métier.
