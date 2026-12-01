@@ -15,29 +15,33 @@ struct VehiclesView: View {
                 )
             } else {
                 List(store.vehicles) { vehicle in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text([vehicle.make, vehicle.model].filter { !$0.isEmpty }.joined(separator: " "))
-                                .font(.headline)
-                            Spacer()
-                            Text(vehicle.status.replacingOccurrences(of: "_", with: " "))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
+                    NavigationLink {
+                        VehicleDetailView(vehicle: vehicle)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text([vehicle.make, vehicle.model].filter { !$0.isEmpty }.joined(separator: " "))
+                                    .font(.headline)
+                                Spacer()
+                                Text(vehicle.status.replacingOccurrences(of: "_", with: " "))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 10) {
+                                if let year = vehicle.year { Text(String(year)) }
+                                if !vehicle.registration.isEmpty { Text(vehicle.registration.uppercased()) }
+                                if let mileage = vehicle.mileage { Text("\(mileage.formatted()) km") }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            if !vehicle.vin.isEmpty {
+                                Text("VIN · \(vehicle.vin)")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
-                        HStack(spacing: 10) {
-                            if let year = vehicle.year { Text(String(year)) }
-                            if !vehicle.registration.isEmpty { Text(vehicle.registration.uppercased()) }
-                            if let mileage = vehicle.mileage { Text("\(mileage.formatted()) km") }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        if !vehicle.vin.isEmpty {
-                            Text("VIN · \(vehicle.vin)")
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.tertiary)
-                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
                 }
                 .listStyle(.insetGrouped)
             }
@@ -173,5 +177,36 @@ struct VehicleFormView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+
+struct VehicleDetailView: View {
+    let vehicle: Vehicle
+
+    var body: some View {
+        List {
+            Section("Identification") {
+                LabeledContent("Marque", value: vehicle.make)
+                LabeledContent("Modèle", value: vehicle.model)
+                if let year = vehicle.year { LabeledContent("Année", value: String(year)) }
+                if !vehicle.registration.isEmpty { LabeledContent("Immatriculation", value: vehicle.registration) }
+                if !vehicle.vin.isEmpty { LabeledContent("VIN", value: vehicle.vin) }
+            }
+            Section("Caractéristiques") {
+                if let mileage = vehicle.mileage { LabeledContent("Kilométrage", value: "\(mileage.formatted()) km") }
+                if !vehicle.fuel.isEmpty { LabeledContent("Carburant", value: vehicle.fuel) }
+                LabeledContent("Statut", value: vehicle.status.replacingOccurrences(of: "_", with: " "))
+            }
+            Section("Photos et documents") {
+                NavigationLink {
+                    MediaAttachmentsView(entityType: "vehicle", entityID: vehicle.id)
+                } label: {
+                    Label("Gérer les pièces jointes", systemImage: "photo.on.rectangle.angled")
+                }
+            }
+        }
+        .navigationTitle("\(vehicle.make) \(vehicle.model)")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
