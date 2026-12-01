@@ -49,5 +49,27 @@ total = connection.execute(
     (vehicle_id,),
 ).fetchone()[0]
 assert total == 145000, f"Unexpected acquisition cost total: {total}"
+
+category_id = connection.execute("SELECT id FROM categories WHERE name=?", ("Moteur",)).fetchone()[0]
+connection.execute(
+    "INSERT INTO part_products(name,category_id,brand,reference) VALUES (?,?,?,?)",
+    ("Moteur test", category_id, "TestBrand", "MTR-001"),
+)
+product_id = connection.execute("SELECT id FROM part_products WHERE reference=?", ("MTR-001",)).fetchone()[0]
+location_id = connection.execute("SELECT id FROM stock_locations WHERE code=?", ("A1",)).fetchone()[0]
+connection.execute(
+    """INSERT INTO part_units(public_id,product_id,source_vehicle_id,condition,sale_price_cents,status,location_id)
+       VALUES (?,?,?,?,?,'disponible',?)""",
+    ("test-part-unit-1", product_id, vehicle_id, "Occasion", 8900, location_id),
+)
+unit_id = connection.execute("SELECT id FROM part_units WHERE public_id=?", ("test-part-unit-1",)).fetchone()[0]
+connection.execute(
+    """INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
+       VALUES (?,NULL,?,'entree','Test initial')""",
+    (unit_id, location_id),
+)
+assert connection.execute(
+    "SELECT source_vehicle_id FROM part_units WHERE id=?", (unit_id,)
+).fetchone()[0] == vehicle_id
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicle, purchase, supplier and customer inserts; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock and movements; foreign keys OK.")
