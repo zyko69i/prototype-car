@@ -17,6 +17,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [x] Fournisseurs : commande fournisseur avec ligne de produit, réceptions partielles, création d'une unité physique par exemplaire reçu et provenance conservée via la ligne fournisseur.
 - [x] Livraison au comptoir après encaissement complet, sortie du stock et historique de livraison.
 - [x] Retours : motif, état au retour, décision de remise en stock ou rebut et remboursement contrôlé par rapport aux encaissements.
+- [x] Médias : import de photos depuis la photothèque et de documents image/PDF vers le stockage local, empreinte SHA-256 et liens SQLite aux véhicules.
 - [x] Journal local des créations et opérations importantes de ces flux.
 
 ## À développer avant la V1 complète
@@ -26,7 +27,7 @@ Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état r
 - [ ] Commandes fournisseurs multi-lignes, annulation et rapprochement des coûts de réception.
 - [ ] Remises et commandes multi-lignes, remboursements et soldes clients avec historique complet.
 - [ ] Expéditions avec suivi, échanges et garanties.
-- [ ] Photos et documents stockés localement, empreintes et liens métier.
+- [ ] Attachements de médias à tous les types d'entités, aperçu, suppression sécurisée et inclusion dans l'archive de sauvegarde.
 - [ ] Recherche transversale et QR codes à identifiant opaque.
 - [ ] Tableau de bord et statistiques calculés depuis les données réelles.
 - [ ] Verrouillage local et biométrie facultative.
