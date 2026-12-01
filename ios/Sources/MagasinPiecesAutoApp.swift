@@ -225,6 +225,25 @@ final class AppStore: ObservableObject {
         try LocalMediaStore.load(attachment.storagePath)
     }
 
+    func createBackupData() throws -> Data {
+        try LocalBackupService.create(database: database)
+    }
+
+    func restoreBackupData(_ data: Data) throws {
+        try LocalBackupService.restore(data, database: database)
+        vehicles = try database.fetchVehicles()
+        suppliers = try database.fetchSuppliers()
+        customers = try database.fetchCustomers()
+        purchases = try database.fetchVehiclePurchases()
+        products = try database.fetchProducts()
+        stockUnits = try database.fetchStockUnits()
+        stockLocations = try database.fetchStockLocations()
+        wrecks = try database.fetchWrecks()
+        salesOrders = try database.fetchSalesOrders()
+        supplierOrders = try database.fetchSupplierOrders()
+        metrics = try database.fetchDashboardMetrics()
+    }
+
     func reloadSupplierOrders() throws {
         supplierOrders = try database.fetchSupplierOrders()
         try reloadDashboardMetrics()
