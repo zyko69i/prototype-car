@@ -709,8 +709,8 @@ final class SQLiteStore {
                 let unitID = Int(sqlite3_last_insert_rowid(db))
                 try run("""
                     INSERT INTO stock_movements(part_unit_id,from_location_id,to_location_id,movement_type,reason)
-                    VALUES (NULL,?,'entree','Réception fournisseur');
-                    """, values: [.integer(unitID), .integer(locationID ?? 0)])
+                    VALUES (?,NULL,?,'entree','Réception fournisseur');
+                    """, values: [.integer(unitID), locationID.map(SQLValue.integer) ?? .null])
             }
             try run("""
                 INSERT INTO audit_logs(action,entity_type,entity_id,after_json)
