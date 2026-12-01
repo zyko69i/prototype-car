@@ -21,6 +21,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var products: [ProductRecord] = []
     @Published private(set) var stockUnits: [StockUnitRecord] = []
     @Published private(set) var stockLocations: [StockLocationRecord] = []
+    @Published private(set) var wrecks: [WreckRecord] = []
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -37,6 +38,7 @@ final class AppStore: ObservableObject {
                 products = try openedDatabase.fetchProducts()
                 stockUnits = try openedDatabase.fetchStockUnits()
                 stockLocations = try openedDatabase.fetchStockLocations()
+                wrecks = try openedDatabase.fetchWrecks()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -62,6 +64,30 @@ final class AppStore: ObservableObject {
         products = try database.fetchProducts()
         stockUnits = try database.fetchStockUnits()
         stockLocations = try database.fetchStockLocations()
+    }
+
+    func reloadDismantling() throws {
+        wrecks = try database.fetchWrecks()
+    }
+
+    func addWreck(vehicleID: Int, notes: String) throws {
+        try database.insertWreck(vehicleID: vehicleID, notes: notes)
+        try reloadDismantling()
+        try reloadVehicles()
+    }
+
+    func addDismantlingOperation(wreckID: Int, operationType: String,
+                                 description: String, performedAt: String) throws {
+        try database.insertDismantlingOperation(wreckID: wreckID, operationType: operationType,
+                                                description: description, performedAt: performedAt)
+        try reloadDismantling()
+        try reloadVehicles()
+    }
+
+    func closeWreck(wreckID: Int) throws {
+        try database.closeWreck(wreckID: wreckID)
+        try reloadDismantling()
+        try reloadVehicles()
     }
 
     func addProduct(name: String, category: String, brand: String,
@@ -245,6 +271,8 @@ struct ModuleView: View {
                 CustomersView()
             } else if module.id == "stock" {
                 InventoryView()
+            } else if module.id == "dismantling" {
+                DismantlingView()
             } else {
                 List {
                     ForEach(module.items, id: \.self) { item in
