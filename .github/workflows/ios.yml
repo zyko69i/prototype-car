@@ -13,7 +13,7 @@ on:
       - ".github/workflows/ios.yml"
 
 concurrency:
-  group: ios-validation-\u0024{{ github.event.pull_request.number || github.ref }}
+  group: ios-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
