@@ -71,5 +71,21 @@ connection.execute(
 assert connection.execute(
     "SELECT source_vehicle_id FROM part_units WHERE id=?", (unit_id,)
 ).fetchone()[0] == vehicle_id
+columns = {row[1] for row in connection.execute("PRAGMA table_info(part_units)")}
+assert "source_supplier_order_item_id" in columns
+
+connection.execute(
+    "INSERT INTO wrecks(vehicle_id,status,notes) VALUES (?,'a_traiter','Dossier de test')",
+    (vehicle_id,),
+)
+wreck_id = connection.execute("SELECT id FROM wrecks WHERE vehicle_id=?", (vehicle_id,)).fetchone()[0]
+connection.execute(
+    """INSERT INTO dismantling_operations(wreck_id,operation_type,description,performed_at)
+       VALUES (?,?,?,?)""",
+    (wreck_id, "Démontage", "Dépose du moteur", "2026-12-01T10:00:00Z"),
+)
+assert connection.execute(
+    "SELECT COUNT(*) FROM dismantling_operations WHERE wreck_id=?", (wreck_id,)
+).fetchone()[0] == 1
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock and movements; foreign keys OK.")
+print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks and dismantling; foreign keys OK.")
