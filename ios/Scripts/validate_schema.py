@@ -188,5 +188,33 @@ connection.execute(
 assert connection.execute(
     "SELECT COUNT(*) FROM media_links WHERE entity_type='vehicle' AND entity_id=?", (vehicle_id,)
 ).fetchone()[0] == 1
+search_pattern = "%test%"
+search_rows = connection.execute(
+    """SELECT 'vehicle',v.id,TRIM(COALESCE(mk.name,'') || ' ' || COALESCE(md.name,'')),
+              COALESCE(v.registration, '') || CASE WHEN COALESCE(v.vin,'')='' THEN '' ELSE ' · VIN ' || v.vin END
+       FROM vehicles v
+       LEFT JOIN vehicle_makes mk ON mk.id=v.make_id
+       LEFT JOIN vehicle_models md ON md.id=v.model_id
+       WHERE mk.name LIKE ? OR md.name LIKE ? OR v.registration LIKE ? OR v.vin LIKE ?
+       UNION ALL
+       SELECT 'product',id,name,COALESCE(reference,'') || CASE WHEN COALESCE(brand,'')='' THEN '' ELSE ' · ' || brand END
+       FROM part_products WHERE name LIKE ? OR reference LIKE ? OR brand LIKE ?
+       UNION ALL
+       SELECT 'stock',u.id,p.name,u.public_id FROM part_units u JOIN part_products p ON p.id=u.product_id
+       WHERE p.name LIKE ? OR u.public_id LIKE ?
+       UNION ALL
+       SELECT 'customer',id,name,COALESCE(phone,'') || CASE WHEN COALESCE(email,'')='' THEN '' ELSE ' · ' || email END
+       FROM customers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ?
+       UNION ALL
+       SELECT 'supplier',id,name,COALESCE(phone,'') || CASE WHEN COALESCE(email,'')='' THEN '' ELSE ' · ' || email END
+       FROM suppliers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ?
+       UNION ALL
+       SELECT 'order',id,order_number,status FROM orders WHERE order_number LIKE ?
+       UNION ALL
+       SELECT 'supplier_order',id,order_number,status FROM supplier_orders WHERE order_number LIKE ?
+       LIMIT 100""",
+    [search_pattern] * 17,
+).fetchall()
+assert search_rows, "Cross-module search should find test records"
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 print(f"SQLite schema OK: {len(tables)} tables; vehicles, purchases, suppliers, customers, catalogue, stock, movements, wrecks, dismantling, orders, unique reservation, payments, delivery, returns, refunds, supplier provenance and media links; foreign keys OK.")
