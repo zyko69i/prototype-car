@@ -137,6 +137,17 @@ struct MediaAttachmentRecord: Identifiable {
     let purpose: String
 }
 
+struct DashboardMetrics {
+    let vehicleCount: Int
+    let availableStockCount: Int
+    let orderCount: Int
+    let openWreckCount: Int
+    let collectedCents: Int
+    let outstandingCents: Int
+    let stockValueCents: Int
+    let vehicleAcquisitionCostCents: Int
+}
+
 enum StoreError: LocalizedError {
     case open(String)
     case statement(String)
@@ -629,6 +640,32 @@ final class SQLiteStore {
 
 
 
+
+
+    func fetchDashboardMetrics() throws -> DashboardMetrics {
+        let vehicles = try scalarID("SELECT COUNT(*) FROM vehicles;", values: [])
+        let available = try scalarID("SELECT COUNT(*) FROM part_units WHERE status='disponible';", values: [])
+        let orders = try scalarID("SELECT COUNT(*) FROM orders;", values: [])
+        let wrecks = try scalarID("SELECT COUNT(*) FROM wrecks WHERE status<>'termine';", values: [])
+        let collected = try scalarID("SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE status='valide';", values: [])
+        let outstanding = try scalarID("""
+            SELECT COALESCE(SUM(MAX(o.total_amount_cents-COALESCE(p.paid,0),0)),0)
+            FROM orders o
+            LEFT JOIN (SELECT order_id,SUM(amount_cents) AS paid FROM payments WHERE status='valide' GROUP BY order_id) p
+            ON p.order_id=o.id;
+            """, values: [])
+        let stockValue = try scalarID("""
+            SELECT COALESCE(SUM(sale_price_cents),0) FROM part_units WHERE status IN ('disponible','reserve');
+            """, values: [])
+        let acquisitionCost = try scalarID("""
+            SELECT COALESCE(SUM(purchase_price_cents+transport_cost_cents+other_costs_cents),0)
+            FROM vehicle_purchases;
+            """, values: [])
+        return DashboardMetrics(vehicleCount: vehicles, availableStockCount: available,
+                                orderCount: orders, openWreckCount: wrecks,
+                                collectedCents: collected, outstandingCents: outstanding,
+                                stockValueCents: stockValue, vehicleAcquisitionCostCents: acquisitionCost)
+    }
 
     func fetchMedia(entityType: String, entityID: Int) throws -> [MediaAttachmentRecord] {
         guard let db = connection else { throw StoreError.open("connexion fermée") }
