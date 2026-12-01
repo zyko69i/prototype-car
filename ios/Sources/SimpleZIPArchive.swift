@@ -207,8 +207,10 @@ enum SimpleZIPArchive {
     }
 
     private static func isSafePath(_ path: String) -> Bool {
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
         guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-              !path.contains(":"), !path.split(separator: "/").contains("..") else {
+              !path.contains(":"), !components.contains(".."), !components.contains("."),
+              !components.contains(where: { $0.isEmpty }) else {
             return false
         }
         return true
