@@ -1,0 +1,39 @@
+# État d'implémentation iOS V1
+
+Ce document suit le dossier fonctionnel fourni dans le ZIP. Il décrit l'état réel du code, pas une promesse de livraison.
+
+## Flux reliés à SQLite locale
+
+- [x] Accueil iPhone et navigation des neuf rubriques principales.
+- [x] Véhicules : liste et création.
+- [x] Achats de véhicules : vendeur, date, prix d'achat, transport, autres frais ; total calculé en centimes et lien vers le véhicule.
+- [x] Fournisseurs : création et consultation des fiches.
+- [x] Clients : création et consultation des fiches.
+- [x] Catalogue : création et consultation des références de pièces.
+- [x] Stock : création d'exemplaires physiques distincts, provenance véhicule, état, prix, emplacement et mouvement d'entrée.
+- [x] Épaves/démontage : dossier lié au véhicule, opérations datées, transitions de statut et historique.
+- [x] Journal local des créations et opérations importantes de ces flux.
+
+## À développer avant la V1 complète
+
+- [ ] Modification, archivage et historique détaillé des véhicules.
+- [ ] Compatibilités par génération et motorisation.
+- [ ] Commandes fournisseurs, lignes, réceptions partielles et provenance fournisseur des unités reçues.
+- [ ] Commandes clients, lignes, remises, réservation d'une unité unique, paiements et soldes.
+- [ ] Livraisons, retours, remboursements et garanties.
+- [ ] Photos et documents stockés localement, empreintes et liens métier.
+- [ ] Recherche transversale et QR codes à identifiant opaque.
+- [ ] Tableau de bord et statistiques calculés depuis les données réelles.
+- [ ] Verrouillage local et biométrie facultative.
+- [ ] Export JSON/CSV, sauvegarde ZIP complète des données et médias, restauration contrôlée, reset protégé.
+- [ ] Migrations versionnées et tests d'intégration/acceptation sur l'ensemble des flux.
+- [ ] Validation sur simulateur et appareil iPhone physique.
+
+## Règles à préserver
+
+- SQLite est la source de vérité ; l'application doit fonctionner hors connexion.
+- Les montants sont stockés en centimes entiers.
+- Le catalogue décrit un type de pièce ; chaque exemplaire physique est une ligne distincte.
+- Chaque unité de stock doit conserver sa provenance et son historique de mouvements.
+- Les commandes, paiements et éléments comptables ne doivent pas être supprimés comme de simples données de test.
+- Les sauvegardes sont exportées vers Fichiers/ordinateur ; aucun serveur ni synchronisation cloud n'est requis.
