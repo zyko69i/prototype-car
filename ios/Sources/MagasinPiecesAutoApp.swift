@@ -21,13 +21,18 @@ final class AppStore: ObservableObject {
 
     init() {
         do {
-            database = try SQLiteStore()
-            try reloadVehicles()
+            let openedDatabase = try SQLiteStore()
+            database = openedDatabase
+            do {
+                vehicles = try openedDatabase.fetchVehicles()
+            } catch {
+                databaseError = error.localizedDescription
+            }
         } catch {
-            databaseError = error.localizedDescription
             // A failed database setup is surfaced in the UI rather than silently
             // falling back to fictitious or in-memory business data.
             database = SQLiteStore.unavailable
+            databaseError = error.localizedDescription
         }
     }
 
