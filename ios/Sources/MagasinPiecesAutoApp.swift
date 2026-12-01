@@ -119,6 +119,24 @@ final class AppStore: ObservableObject {
         try reloadSalesOrders()
     }
 
+    func deliverSalesOrder(orderID: Int) throws {
+        try database.deliverSalesOrder(orderID: orderID)
+        try reloadSalesOrders()
+        try reloadInventory()
+    }
+
+    func returnRecords(orderID: Int) throws -> [ReturnRecord] {
+        try database.fetchReturns(orderID: orderID)
+    }
+
+    func recordReturn(orderID: Int, reason: String, condition: String,
+                      decision: String, refundCents: Int) throws {
+        try database.recordReturn(orderID: orderID, reason: reason, condition: condition,
+                                  decision: decision, refundCents: refundCents)
+        try reloadSalesOrders()
+        try reloadInventory()
+    }
+
     func reloadSupplierOrders() throws {
         supplierOrders = try database.fetchSupplierOrders()
     }
