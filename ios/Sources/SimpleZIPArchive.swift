@@ -166,8 +166,17 @@ enum SimpleZIPArchive {
 
             let localOffset = Int(localOffsetRaw)
             guard data.readLE(UInt32.self, at: localOffset) == 0x04034b50,
+                  let localFlags = data.readLE(UInt16.self, at: localOffset + 6),
+                  let localMethod = data.readLE(UInt16.self, at: localOffset + 8),
                   let localNameLength = data.readLE(UInt16.self, at: localOffset + 26),
-                  let localExtraLength = data.readLE(UInt16.self, at: localOffset + 28) else {
+                  let localExtraLength = data.readLE(UInt16.self, at: localOffset + 28),
+                  Int(localNameLength) == nameLength,
+                  localFlags == flags, localMethod == method else {
+                throw SimpleZIPError.invalidArchive
+            }
+            let localNameStart = localOffset + 30
+            guard let localName = String(data: data[localNameStart..<(localNameStart + nameLength)], encoding: .utf8),
+                  localName == name else {
                 throw SimpleZIPError.invalidArchive
             }
             let payloadStart = localOffset + 30 + Int(localNameLength) + Int(localExtraLength)
