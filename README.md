@@ -49,8 +49,9 @@ La première tranche native fournit :
 - l'ouverture d'un dossier d'épave lié à un véhicule, le suivi des opérations de démontage et la clôture avec mise à jour de statut du véhicule ;
 - la création de commandes clients avec description et prix figés, réservation transactionnelle d'un exemplaire physique et blocage d'une double réservation ;
 - l'enregistrement de paiements partiels ou complets, avec contrôle du solde restant et distinction entre commandé et encaissé ;
+- la remise au comptoir après encaissement complet, les retours, la décision de remise en stock ou rebut et les remboursements tracés ;
 - les commandes fournisseurs et réceptions partielles, chaque exemplaire reçu étant créé en stock avec sa provenance fournisseur et son mouvement d'entrée.
 
-Les remboursements, les compatibilités détaillées, les médias, les QR codes, les statistiques, la protection biométrique et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
+Les remboursements complexes et échanges, les compatibilités détaillées, les médias, les QR codes, les statistiques, la protection biométrique et la sauvegarde/restauration complète restent à développer. Les anciennes statistiques du prototype web restent fictives.
 
 Le schéma SQL est une base de développement à faire évoluer avec des migrations et des tests d’intégrité avant tout usage réel.
