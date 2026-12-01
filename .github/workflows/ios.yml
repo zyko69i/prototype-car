@@ -34,11 +34,13 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/project.yml --project ios
+        working-directory: ios
+        run: xcodegen generate --spec project.yml
       - name: Build for iOS Simulator
+        working-directory: ios
         run: |
           xcodebuild \
-            -project ios/MagasinPiecesAuto.xcodeproj \
+            -project MagasinPiecesAuto.xcodeproj \
             -scheme MagasinPiecesAuto \
             -sdk iphonesimulator \
             -configuration Debug \
