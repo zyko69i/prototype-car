@@ -24,6 +24,7 @@ final class AppStore: ObservableObject {
     @Published private(set) var wrecks: [WreckRecord] = []
     @Published private(set) var salesOrders: [SalesOrderRecord] = []
     @Published private(set) var supplierOrders: [SupplierOrderRecord] = []
+    @Published private(set) var metrics: DashboardMetrics = .empty
     @Published var databaseError: String?
 
     private let database: SQLiteStore
@@ -43,6 +44,7 @@ final class AppStore: ObservableObject {
                 wrecks = try openedDatabase.fetchWrecks()
                 salesOrders = try openedDatabase.fetchSalesOrders()
                 supplierOrders = try openedDatabase.fetchSupplierOrders()
+                metrics = try openedDatabase.fetchDashboardMetrics()
             } catch {
                 databaseError = error.localizedDescription
             }
@@ -56,22 +58,30 @@ final class AppStore: ObservableObject {
 
     func reloadVehicles() throws {
         vehicles = try database.fetchVehicles()
+        try reloadDashboardMetrics()
+    }
+
+    func reloadDashboardMetrics() throws {
+        metrics = try database.fetchDashboardMetrics()
     }
 
     func reloadBusinessRecords() throws {
         suppliers = try database.fetchSuppliers()
         customers = try database.fetchCustomers()
         purchases = try database.fetchVehiclePurchases()
+        try reloadDashboardMetrics()
     }
 
     func reloadInventory() throws {
         products = try database.fetchProducts()
         stockUnits = try database.fetchStockUnits()
         stockLocations = try database.fetchStockLocations()
+        try reloadDashboardMetrics()
     }
 
     func reloadDismantling() throws {
         wrecks = try database.fetchWrecks()
+        try reloadDashboardMetrics()
     }
 
     func addWreck(vehicleID: Int, notes: String) throws {
@@ -100,6 +110,7 @@ final class AppStore: ObservableObject {
 
     func reloadSalesOrders() throws {
         salesOrders = try database.fetchSalesOrders()
+        try reloadDashboardMetrics()
     }
 
     func addSalesOrder(customerID: Int, stockUnitID: Int, discountCents: Int, notes: String) throws {
@@ -160,6 +171,7 @@ final class AppStore: ObservableObject {
 
     func reloadSupplierOrders() throws {
         supplierOrders = try database.fetchSupplierOrders()
+        try reloadDashboardMetrics()
     }
 
     func addSupplierOrder(supplierID: Int, productID: Int, quantity: Int,
